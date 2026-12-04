@@ -166,6 +166,12 @@
     if (state.activeCategory !== 'All') {
       rows = rows.filter(function (r) { return rowCategory(r) === state.activeCategory; });
     }
+    // Customer "All" view only: every category mixed together, most recently
+    // updated first. Category tabs and Owner Mode keep the arranged order.
+    // (Array sort is stable, so equal timestamps keep the saved order.)
+    if (!state.isOwner && state.activeCategory === 'All') {
+      rows = rows.slice().sort(function (a, b) { return (b.updated_at || 0) - (a.updated_at || 0); });
+    }
     // Customers see sold-out rows last; the owner keeps the true saved order
     // so the move buttons never bake the sold-out position into sort_order.
     if (!state.isOwner) {

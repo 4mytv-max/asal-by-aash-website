@@ -286,12 +286,25 @@ async function migrateCategory() {
   await db.execute("UPDATE fabric_rows SET category = 'Co-ord Sets' WHERE category IS NULL OR TRIM(category) = ''");
 }
 
+async function migrateUpdatedAt() {
+  const cols = (await db.execute('PRAGMA table_info(fabric_rows)')).rows.map((c) => c.name);
+  if (!cols.includes('updated_at')) {
+    await db.execute('ALTER TABLE fabric_rows ADD COLUMN updated_at INTEGER');
+    console.log('Added updated_at column to fabric_rows');
+  }
+  // Backfill only NULL rows so the current display order (sort_order ASC) is
+  // preserved in the customer's "All" view: the earliest-displayed row gets
+  // the largest timestamp. Later content saves overwrite it with real times.
+  await db.execute('UPDATE fabric_rows SET updated_at = 1765000000 - COALESCE(sort_order, id) WHERE updated_at IS NULL');
+}
+
 async function initDb() {
   for (const sql of SCHEMA_STATEMENTS) await db.execute(sql);
   await seedIfEmpty();
   await migrateModelsJson();
   await migrateSoldOut();
   await migrateCategory();
+  await migrateUpdatedAt();
 }
 
 // --- Middleware ---
@@ -394,6 +407,7 @@ function rowToJson(r) {
     model_prices: models.map(m => m.price || ''),
     sold_out: !!num(r.sold_out),
     category: cleanCategory(r.category),
+    updated_at: r.updated_at == null ? null : num(r.updated_at),
   };
 }
 
@@ -510,14 +524,14 @@ app.post('/api/admin/catalog', requireAdmin, ah(async (req, res) => {
     sql: `INSERT INTO fabric_rows
       (fabric_name, fabric_image_key, model_1_name, model_1_image_key, model_1_price,
        model_2_name, model_2_image_key, model_2_price, model_3_name, model_3_image_key, model_3_price,
-       model_4_name, model_4_image_key, model_4_price, sort_order, models_json, category)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       model_4_name, model_4_image_key, model_4_price, sort_order, models_json, category, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [fabric_name, fabric_image_url || '',
       m(0).name, m(0).image_key, m(0).price,
       m(1).name, m(1).image_key, m(1).price,
       m(2).name, m(2).image_key, m(2).price,
       m(3).name, m(3).image_key, m(3).price,
-      nextOrder, JSON.stringify(models), cleanCategory(category)],
+      nextOrder, JSON.stringify(models), cleanCategory(category), Math.floor(Date.now() / 1000)],
   });
   const row = (await db.execute({ sql: 'SELECT * FROM fabric_rows WHERE id = ?', args: [num(result.lastInsertRowid)] })).rows[0];
   res.json({ row: rowToJson(row) });
@@ -545,11 +559,11 @@ app.put('/api/admin/catalog/:id', requireAdmin, ah(async (req, res) => {
       model_2_name=?, model_2_image_key=?, model_2_price=?,
       model_3_name=?, model_3_image_key=?, model_3_price=?,
       model_4_name=?, model_4_image_key=?, model_4_price=?,
-      models_json=?, category=? WHERE id=?`,
+      models_json=?, category=?, updated_at=? WHERE id=?`,
     args: [fabric_name ?? existing.fabric_name, fabric_image_url ?? existing.fabric_image_key,
       m(0).name, m(0).image_key, m(0).price, m(1).name, m(1).image_key, m(1).price,
       m(2).name, m(2).image_key, m(2).price, m(3).name, m(3).image_key, m(3).price,
-      JSON.stringify(models), newCategory, id],
+      JSON.stringify(models), newCategory, Math.floor(Date.now() / 1000), id],
   });
   const row = (await db.execute({ sql: 'SELECT * FROM fabric_rows WHERE id = ?', args: [id] })).rows[0];
   res.json({ row: rowToJson(row) });
@@ -571,13 +585,13 @@ app.post('/api/admin/catalog/restore-seed', requireAdmin, ah(async (req, res) =>
     await db.execute({
       sql: `INSERT INTO fabric_rows
         (fabric_name, fabric_image_key, model_1_name, model_1_image_key, model_2_name, model_2_image_key,
-         model_3_name, model_3_image_key, model_4_name, model_4_image_key, models_json, sort_order, category)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         model_3_name, model_3_image_key, model_4_name, model_4_image_key, models_json, sort_order, category, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         r.fabric, `/images/catalog/${r.slug}-fabric.${ext}`,
         models[0].name, models[0].image_key, models[1].name, models[1].image_key,
         models[2].name, models[2].image_key, models[3].name, models[3].image_key,
-        JSON.stringify(models), maxOrder + added + 1, 'Co-ord Sets',
+        JSON.stringify(models), maxOrder + added + 1, 'Co-ord Sets', Math.floor(Date.now() / 1000),
       ],
     });
     added++;
