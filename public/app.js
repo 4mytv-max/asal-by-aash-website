@@ -156,6 +156,35 @@
     });
   }
 
+  // Round-robin category interleave for the "All" view: group rows by
+  // category, sort each group by updated_at DESC, order the groups by
+  // their freshest row (freshest category leads), then take one row from
+  // each group in turn — so categories genuinely alternate instead of
+  // clustering into same-category blocks. (Array sort is stable, so equal
+  // timestamps keep the saved order.)
+  function interleaveByCategory(rows) {
+    var groups = {};
+    var order = [];
+    rows.forEach(function (r) {
+      var cat = rowCategory(r);
+      if (!groups[cat]) { groups[cat] = []; order.push(cat); }
+      groups[cat].push(r);
+    });
+    var groupList = order.map(function (cat) {
+      return groups[cat].slice().sort(function (a, b) { return (b.updated_at || 0) - (a.updated_at || 0); });
+    });
+    groupList.sort(function (g1, g2) {
+      return ((g2[0] && g2[0].updated_at) || 0) - ((g1[0] && g1[0].updated_at) || 0);
+    });
+    var out = [];
+    var maxLen = 0;
+    groupList.forEach(function (g) { if (g.length > maxLen) maxLen = g.length; });
+    for (var i = 0; i < maxLen; i++) {
+      groupList.forEach(function (g) { if (i < g.length) out.push(g[i]); });
+    }
+    return out;
+  }
+
   function renderCatalog() {
     var c = state.content;
     renderTabs();
@@ -165,19 +194,19 @@
     var rows = state.catalog;
     if (state.activeCategory !== 'All') {
       rows = rows.filter(function (r) { return rowCategory(r) === state.activeCategory; });
-    }
-    // "All" view (customer AND owner): every category mixed together, most
-    // recently updated first — the owner sees and re-orders this same list.
-    // Category tabs keep the arranged sort_order. (Array sort is stable, so
-    // equal timestamps keep the saved order.)
-    if (state.activeCategory === 'All') {
-      rows = rows.slice().sort(function (a, b) { return (b.updated_at || 0) - (a.updated_at || 0); });
-    }
-    // Customers see sold-out rows last; the owner keeps the true saved order
-    // so the move buttons never bake the sold-out position into sort_order.
-    if (!state.isOwner) {
-      rows = rows.filter(function (r) { return !r.sold_out; })
-        .concat(rows.filter(function (r) { return r.sold_out; }));
+      // Customers see sold-out rows last; the owner keeps the true saved order
+      // so the move buttons never bake the sold-out position into sort_order.
+      if (!state.isOwner) {
+        rows = rows.filter(function (r) { return !r.sold_out; })
+          .concat(rows.filter(function (r) { return r.sold_out; }));
+      }
+    } else {
+      // "All" view (customer AND owner — the owner sees exactly what
+      // customers see): available rows interleaved across categories,
+      // then sold-out rows interleaved the same way, sold-out last.
+      // Category tabs keep the arranged sort_order.
+      rows = interleaveByCategory(rows.filter(function (r) { return !r.sold_out; }))
+        .concat(interleaveByCategory(rows.filter(function (r) { return r.sold_out; })));
     }
     var list = document.getElementById('collection-list');
     var total = rows.filter(function (r) { return !r.sold_out; }).length;
