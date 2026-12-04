@@ -38,6 +38,32 @@
     return (r && r.category && String(r.category).trim()) || 'Co-ord Sets';
   }
 
+  // --- Category order (owner-saved via group-heading arrows) ---
+  // Mirrors the website: categories named in site_content 'category_order'
+  // come first in that sequence; the rest keep first-appearance order.
+  var categoryOrder = [];
+
+  function parseCategoryOrder(raw) {
+    try {
+      var parsed = JSON.parse(raw || '');
+      if (!Array.isArray(parsed)) return [];
+      var out = [];
+      parsed.forEach(function (v) {
+        if (typeof v === 'string' && v.trim() && out.indexOf(v.trim()) === -1) out.push(v.trim());
+      });
+      return out;
+    } catch (e) { return []; }
+  }
+
+  function orderGroups(groups) {
+    var first = [];
+    categoryOrder.forEach(function (c) {
+      groups.forEach(function (g) { if (g.cat === c) first.push(g); });
+    });
+    var rest = groups.filter(function (g) { return categoryOrder.indexOf(g.cat) === -1; });
+    return first.concat(rest);
+  }
+
   function syncCategoryNewVisibility() {
     if (!categorySelect || !categoryNewInput) return;
     var show = categorySelect.value === NEW_CATEGORY_VALUE;
@@ -499,7 +525,13 @@
     div.querySelector('.model-remove').addEventListener('click', function () { div.remove(); });
   }
   function loadStockList() {
-    adminFetch('/api/admin/catalog')
+    fetch('/api/content')
+      .then(function (r) { return r.json(); })
+      .catch(function () { return null; })
+      .then(function (cd) {
+        categoryOrder = parseCategoryOrder(cd && cd.content ? cd.content.category_order : '');
+        return adminFetch('/api/admin/catalog');
+      })
       .then(function (res) {
         if (requireAuth(res) || !res.ok) return;
         var rows = res.d.rows || [];
@@ -522,9 +554,17 @@
           if (!groupByCat[cat]) { groupByCat[cat] = { cat: cat, rows: [] }; groups.push(groupByCat[cat]); }
           groupByCat[cat].rows.push(r);
         });
+        // Display order follows the owner-saved category order (same rule
+        // as the website tabs); the heading arrows rewrite that order.
+        groups = orderGroups(groups);
+        var groupCats = groups.map(function (g) { return g.cat; });
         var html = '';
-        groups.forEach(function (g) {
-          html += '<h3 class="stock-cat-group">' + esc(g.cat) + '<span class="n">' + g.rows.length + (g.rows.length === 1 ? ' fabric' : ' fabrics') + '</span></h3>';
+        groups.forEach(function (g, ci) {
+          html += '<h3 class="stock-cat-group">' + esc(g.cat) + '<span class="n">' + g.rows.length + (g.rows.length === 1 ? ' fabric' : ' fabrics') + '</span>' +
+            '<span class="stock-cat-order-btns">' +
+            '<button type="button" class="stock-move-btn" data-cat-move="' + ci + '" data-dir="up" title="Move category up"' + (ci === 0 ? ' disabled' : '') + '>⬆️</button>' +
+            '<button type="button" class="stock-move-btn" data-cat-move="' + ci + '" data-dir="down" title="Move category down"' + (ci === groups.length - 1 ? ' disabled' : '') + '>⬇️</button>' +
+            '</span></h3>';
           g.rows.forEach(function (r, gi) {
           var photos = '';
           if (r.fabric_image_url) photos += '<img src="' + esc(r.fabric_image_url) + '" alt="Fabric" loading="lazy" title="Fabric" />';
@@ -621,6 +661,36 @@
                   setStatus(publishStatus, 'Move failed: ' + ((r2.d && r2.d.error) || 'unknown'), 'err');
                 }
               });
+            }).catch(function () { btn.disabled = false; });
+          });
+        });
+        // Category order arrows: swap this category with its neighbour in
+        // the category order, then save the FULL new sequence — the website
+        // tabs and this group display both follow it.
+        stockList.querySelectorAll('[data-cat-move]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var idx = Number(btn.getAttribute('data-cat-move'));
+            var dir = btn.getAttribute('data-dir');
+            var nIdx = dir === 'up' ? idx - 1 : idx + 1;
+            if (idx < 0 || nIdx < 0 || nIdx >= groupCats.length) return;
+            var newOrder = groupCats.slice();
+            var tmp = newOrder[idx]; newOrder[idx] = newOrder[nIdx]; newOrder[nIdx] = tmp;
+            btn.disabled = true;
+            setStatus(publishStatus, 'Moving category…', 'ok');
+            adminFetch('/api/admin/category-order', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ order: newOrder }),
+            }).then(function (res) {
+              btn.disabled = false;
+              if (requireAuth(res)) return;
+              if (res.ok) {
+                categoryOrder = (res.d && res.d.order) || newOrder;
+                setStatus(publishStatus, '✅ Category order saved — the website tabs follow it!', 'ok');
+                loadStockList();
+              } else {
+                setStatus(publishStatus, 'Could not save category order: ' + ((res.d && res.d.error) || 'unknown'), 'err');
+              }
             }).catch(function () { btn.disabled = false; });
           });
         });

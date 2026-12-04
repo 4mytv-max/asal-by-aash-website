@@ -130,8 +130,31 @@
     return (r.category && String(r.category).trim()) || 'Co-ord Sets';
   }
 
-  // Category tabs: 'All' first, then each category in order of first
-  // appearance in the catalog. A category with no rows never appears.
+  // Category display order: the owner-saved order (site_content
+  // 'category_order', a JSON array of category names) comes first; any
+  // categories it doesn't name follow in first-appearance order. 'All'
+  // is not part of the saved order and always stays first.
+  function savedCategoryOrder() {
+    try {
+      var parsed = JSON.parse((state.content && state.content.category_order) || '');
+      if (!Array.isArray(parsed)) return [];
+      var out = [];
+      parsed.forEach(function (v) {
+        if (typeof v === 'string' && v.trim() && out.indexOf(v.trim()) === -1) out.push(v.trim());
+      });
+      return out;
+    } catch (e) { return []; }
+  }
+  function orderCategories(cats) {
+    var saved = savedCategoryOrder();
+    var first = saved.filter(function (c) { return cats.indexOf(c) !== -1; });
+    var rest = cats.filter(function (c) { return first.indexOf(c) === -1; });
+    return first.concat(rest);
+  }
+
+  // Category tabs: 'All' first, then each category in the owner-saved
+  // order (first appearance for any the saved order doesn't name).
+  // A category with no rows never appears.
   function renderTabs() {
     var wrap = document.getElementById('cat-tabs');
     if (!wrap) return;
@@ -142,6 +165,7 @@
       if (!counts[cat]) { counts[cat] = 0; cats.push(cat); }
       counts[cat]++;
     });
+    cats = orderCategories(cats);
     if (state.activeCategory !== 'All' && !counts[state.activeCategory]) state.activeCategory = 'All';
     var html = '<button type="button" role="tab" class="cat-tab' + (state.activeCategory === 'All' ? ' active' : '') + '" data-cat="All">All<span class="n">' + state.catalog.length + '</span></button>';
     cats.forEach(function (cat) {

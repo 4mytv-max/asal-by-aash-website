@@ -189,6 +189,9 @@ const SITE_CONTENT_SEED = {
   footer_left: '© 2026 ASAL by Aash. All rights reserved.',
   footer_right: 'ASAL by Aash - Custom made comfort wear',
   footer_tagline: 'Comfort + customization + affordable everyday fashion',
+  // Owner-chosen category tab order (JSON array of category names).
+  // '' = no custom order: tabs follow first appearance in the catalog.
+  category_order: '',
 };
 
 const CATALOG_SEED = [
@@ -212,6 +215,9 @@ async function seedIfEmpty() {
     })));
     console.log('Seeded site_content');
   }
+  // The category_order key must always exist so /api/content exposes it
+  // (existing databases were seeded before the key was added).
+  await db.execute("INSERT INTO site_content (key, value) VALUES ('category_order', '') ON CONFLICT(key) DO NOTHING");
   // 2026-10-19 migration (user): headline "Ours first" — only touches default values
   await db.execute({
     sql: "UPDATE site_content SET value = ? WHERE key = 'hero_headline' AND value IN (?, ?, ?)",
@@ -661,6 +667,30 @@ app.post('/api/admin/catalog/swap-order', requireAdmin, ah(async (req, res) => {
     { sql: 'UPDATE fabric_rows SET sort_order = ? WHERE id = ?', args: [oa, b] },
   ]);
   res.json({ ok: true, rows: [{ id: a, sort_order: ob }, { id: b, sort_order: oa }] });
+}));
+
+// Save the owner-chosen category order (Stock Manager group-heading arrows).
+// Stored as a JSON array in site_content 'category_order'; the website's
+// renderTabs and the Stock Manager group order both follow it, with any
+// unlisted categories keeping first-appearance order after the listed ones.
+app.post('/api/admin/category-order', requireAdmin, ah(async (req, res) => {
+  const { order } = req.body || {};
+  if (!Array.isArray(order)) return res.status(400).json({ error: 'order array required' });
+  const seen = new Set();
+  const clean = [];
+  for (const v of order) {
+    if (typeof v !== 'string') continue;
+    const s = v.trim().slice(0, 40);
+    if (!s || seen.has(s)) continue;
+    seen.add(s);
+    clean.push(s);
+    if (clean.length >= 50) break;
+  }
+  await db.execute({
+    sql: 'INSERT INTO site_content (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+    args: ['category_order', JSON.stringify(clean)],
+  });
+  res.json({ ok: true, order: clean });
 }));
 
 // Mark a whole fabric row sold out / back in stock (Stock Manager tick box).
