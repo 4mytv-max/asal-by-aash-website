@@ -208,7 +208,7 @@
       } else if (soldOut) {
         html += '<p class="collection-note">Sold out</p>';
       } else {
-        var modelCount = row.model_names.filter(function(m, mi) { return m && row.model_image_urls[mi]; }).length;
+        var modelCount = row.model_names.filter(function(m, mi) { return row.model_image_urls[mi]; }).length;
         html += '<p class="collection-note">1 fabric · ' + modelCount + ' model' + (modelCount === 1 ? '' : 's') + '</p>';
       }
       html += '</header>' +
@@ -235,9 +235,10 @@
       row.model_names.forEach(function (mname, mi) {
         var mimg = row.model_image_urls[mi];
         var price = row.model_prices[mi];
-        if (!mname) return;
         if (!mimg) return;
         var num = String(mi + 1).padStart(2, '0');
+        var malt = mname ? (mname + ' in ' + row.fabric_name) : (row.fabric_name + ' model photo');
+        var mnameHtml = mname ? '<strong>' + esc(mname) + '</strong>' : '';
         var modelCta = isOwner
           ? '<span class="manage-label">Manage in Edit</span>'
           : soldOut
@@ -247,16 +248,16 @@
         if (isOwner || soldOut) {
           html += '<div class="product" data-fabric="' + esc(row.fabric_name) + '" data-model="' + esc(mname) + '">' +
             '<div class="product-photo">' +
-            (mimg ? '<img src="' + esc(mimg) + '" alt="' + esc(mname) + ' in ' + esc(row.fabric_name) + '" loading="lazy" />' : '') +
+            (mimg ? '<img src="' + esc(mimg) + '" alt="' + esc(malt) + '" loading="lazy" />' : '') +
             '<span class="product-number">' + num + '</span>' + stampHTML + '</div>' +
-            '<div class="product-copy"><strong>' + esc(mname) + '</strong>' + modelCta + '</div></div>';
+            '<div class="product-copy">' + mnameHtml + modelCta + '</div></div>';
         } else {
           html += '<a class="product order-link" href="' + esc(waOrderUrl(row.fabric_name, mname)) + '"' +
             ' data-fabric="' + esc(row.fabric_name) + '" data-model="' + esc(mname) + '" target="_blank" rel="noreferrer">' +
             '<div class="product-photo">' +
-            (mimg ? '<img src="' + esc(mimg) + '" alt="' + esc(mname) + ' in ' + esc(row.fabric_name) + '" loading="lazy" />' : '') +
+            (mimg ? '<img src="' + esc(mimg) + '" alt="' + esc(malt) + '" loading="lazy" />' : '') +
             '<span class="product-number">' + num + '</span></div>' +
-            '<div class="product-copy"><strong>' + esc(mname) + '</strong>' + modelCta + '</div></a>';
+            '<div class="product-copy">' + mnameHtml + modelCta + '</div></a>';
         }
       });
 
