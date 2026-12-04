@@ -643,6 +643,26 @@ app.post('/api/admin/catalog/swap-updated', requireAdmin, ah(async (req, res) =>
   res.json({ ok: true, rows: [{ id: a, updated_at: ub }, { id: b, updated_at: ua }] });
 }));
 
+// Swap two rows' sort_order values (Stock Manager per-category re-order:
+// the two rows are neighbours inside one category group, so swapping their
+// sort_order exchanges exactly their positions within that group).
+// updated_at is never touched here.
+app.post('/api/admin/catalog/swap-order', requireAdmin, ah(async (req, res) => {
+  const { id_a, id_b } = req.body || {};
+  const a = Number(id_a), b = Number(id_b);
+  if (!Number.isInteger(a) || a <= 0 || !Number.isInteger(b) || b <= 0 || a === b)
+    return res.status(400).json({ error: 'id_a and id_b must be two different row ids' });
+  const ra = (await db.execute({ sql: 'SELECT sort_order FROM fabric_rows WHERE id = ?', args: [a] })).rows[0];
+  const rb = (await db.execute({ sql: 'SELECT sort_order FROM fabric_rows WHERE id = ?', args: [b] })).rows[0];
+  if (!ra || !rb) return res.status(404).json({ error: 'Not found' });
+  const oa = num(ra.sort_order) || 0, ob = num(rb.sort_order) || 0;
+  await execBatch([
+    { sql: 'UPDATE fabric_rows SET sort_order = ? WHERE id = ?', args: [ob, a] },
+    { sql: 'UPDATE fabric_rows SET sort_order = ? WHERE id = ?', args: [oa, b] },
+  ]);
+  res.json({ ok: true, rows: [{ id: a, sort_order: ob }, { id: b, sort_order: oa }] });
+}));
+
 // Mark a whole fabric row sold out / back in stock (Stock Manager tick box).
 // Only the sold_out flag changes — sort_order is never touched, so unticking
 // restores the row to its exact original position on the website.

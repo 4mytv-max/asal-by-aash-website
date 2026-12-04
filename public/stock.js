@@ -512,8 +512,20 @@
           stockList.innerHTML = '<p class="stock-count">No fabrics yet.</p>';
           return;
         }
-        var html = '';
+        // Group rows by category (first-appearance order, rows in sort_order
+        // inside each group). The group heading names the category, so rows
+        // no longer need their own category tag.
+        var groups = [];
+        var groupByCat = {};
         rows.forEach(function (r) {
+          var cat = rowCategory(r);
+          if (!groupByCat[cat]) { groupByCat[cat] = { cat: cat, rows: [] }; groups.push(groupByCat[cat]); }
+          groupByCat[cat].rows.push(r);
+        });
+        var html = '';
+        groups.forEach(function (g) {
+          html += '<h3 class="stock-cat-group">' + esc(g.cat) + '<span class="n">' + g.rows.length + (g.rows.length === 1 ? ' fabric' : ' fabrics') + '</span></h3>';
+          g.rows.forEach(function (r, gi) {
           var photos = '';
           if (r.fabric_image_url) photos += '<img src="' + esc(r.fabric_image_url) + '" alt="Fabric" loading="lazy" title="Fabric" />';
           (r.model_image_urls || []).forEach(function (u, i) {
@@ -523,17 +535,18 @@
           html += '<div class="stock-row' + (r.sold_out ? ' is-soldout' : '') + '" data-row-id="' + r.id + '">' +
             '<div class="stock-row-main">' +
             (r.fabric_image_url ? '<img class="stock-thumb" src="' + esc(r.fabric_image_url) + '" alt="" loading="lazy" />' : '') +
-            '<span>' + esc(r.fabric_name) + '<span class="cat-tag">' + esc(rowCategory(r)) + '</span>' + (r.sold_out ? '<span class="stock-soldout-tag">SOLD OUT</span>' : '') + ' <small>(' + photoCount + ' photos)</small></span>' +
+            '<span>' + esc(r.fabric_name) + (r.sold_out ? '<span class="stock-soldout-tag">SOLD OUT</span>' : '') + ' <small>(' + photoCount + ' photos)</small></span>' +
             '<div class="stock-row-actions">' +
             '<label class="stock-soldout-toggle"><input type="checkbox" data-stock-soldout="' + r.id + '"' + (r.sold_out ? ' checked' : '') + ' /> Stock Out</label>' +
             '<button type="button" class="stock-view-btn" data-stock-view="' + r.id + '">👁️ Photos</button>' +
             '<button type="button" class="stock-edit-btn" data-stock-edit="' + r.id + '">✏️ Edit</button>' +
-            '<button type="button" class="stock-move-btn" data-stock-move="' + r.id + '" data-dir="up" title="Move up">⬆️</button>' +
-            '<button type="button" class="stock-move-btn" data-stock-move="' + r.id + '" data-dir="down" title="Move down">⬇️</button>' +
+            '<button type="button" class="stock-move-btn" data-stock-move="' + r.id + '" data-dir="up" title="Move up"' + (gi === 0 ? ' disabled' : '') + '>⬆️</button>' +
+            '<button type="button" class="stock-move-btn" data-stock-move="' + r.id + '" data-dir="down" title="Move down"' + (gi === g.rows.length - 1 ? ' disabled' : '') + '>⬇️</button>' +
             '<button type="button" class="stock-delete-btn" data-stock-delete="' + r.id + '">🗑️ Delete</button>' +
             '</div></div>' +
             '<div class="stock-photos" id="stock-photos-' + r.id + '" style="display:none">' + photos + '</div>' +
             '</div>';
+          });
         });
         stockList.innerHTML = html;
         // Bind photo toggle
@@ -573,7 +586,8 @@
             });
           });
         });
-        // Reorder buttons
+        // Reorder buttons: swap sort_order with the adjacent row in the SAME
+        // category group only — a move never crosses into another category.
         stockList.querySelectorAll('[data-stock-move]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             var id = btn.getAttribute('data-stock-move');
@@ -582,25 +596,26 @@
             setStatus(publishStatus, 'Moving…', 'ok');
             adminFetch('/api/catalog').then(function (res) {
               if (!res.ok) { btn.disabled = false; return; }
-              var rows = res.d.rows || [];
-              var idx = rows.findIndex(function (r) { return String(r.id) === String(id); });
-              if (idx < 0) { btn.disabled = false; return; }
+              var all = res.d.rows || [];
+              var row = all.find(function (r) { return String(r.id) === String(id); });
+              if (!row) { btn.disabled = false; return; }
+              var cat = rowCategory(row);
+              var inCat = all.filter(function (r) { return rowCategory(r) === cat; });
+              var idx = inCat.findIndex(function (r) { return String(r.id) === String(id); });
               var newIdx = dir === 'up' ? idx - 1 : idx + 1;
-              if (newIdx < 0 || newIdx >= rows.length) {
-                setStatus(publishStatus, dir === 'up' ? 'Already at the top!' : 'Already at the bottom!', 'ok');
+              if (idx < 0 || newIdx < 0 || newIdx >= inCat.length) {
+                setStatus(publishStatus, dir === 'up' ? 'Already at the top of ' + cat + '!' : 'Already at the bottom of ' + cat + '!', 'ok');
                 btn.disabled = false;
                 return;
               }
-              var tmp = rows[idx]; rows[idx] = rows[newIdx]; rows[newIdx] = tmp;
-              var order = rows.map(function (r) { return r.id; });
-              return adminFetch('/api/admin/catalog/reorder', {
+              return adminFetch('/api/admin/catalog/swap-order', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ order: order }),
+                body: JSON.stringify({ id_a: row.id, id_b: inCat[newIdx].id }),
               }).then(function (r2) {
                 btn.disabled = false;
                 if (r2.ok) {
-                  setStatus(publishStatus, '✅ Moved ' + (dir === 'up' ? 'up' : 'down') + '!', 'ok');
+                  setStatus(publishStatus, '✅ Moved ' + (dir === 'up' ? 'up' : 'down') + ' in ' + cat + '!', 'ok');
                   loadStockList();
                 } else {
                   setStatus(publishStatus, 'Move failed: ' + ((r2.d && r2.d.error) || 'unknown'), 'err');
