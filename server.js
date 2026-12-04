@@ -728,7 +728,7 @@ app.post('/api/admin/category-order', requireAdmin, ah(async (req, res) => {
 app.post('/api/admin/catalog/:id/sold-out', requireAdmin, ah(async (req, res) => {
   const id = Number(req.params.id);
   const soldOut = (req.body || {}).sold_out ? 1 : 0;
-  const result = await db.execute({ sql: 'UPDATE fabric_rows SET sold_out = ? WHERE id = ?', args: [soldOut, id] });
+  const result = await db.execute({ sql: 'UPDATE fabric_rows SET sold_out = ?, on_hold = CASE WHEN ? = 1 THEN 0 ELSE on_hold END WHERE id = ?', args: [soldOut, soldOut, id] });
   if (!num(result.rowsAffected)) return res.status(404).json({ error: 'Not found' });
   const row = (await db.execute({ sql: 'SELECT * FROM fabric_rows WHERE id = ?', args: [id] })).rows[0];
   res.json({ row: rowToJson(row) });
