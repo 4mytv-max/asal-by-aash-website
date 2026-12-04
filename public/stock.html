@@ -67,6 +67,10 @@
     .stock-soldout-tag { color: #c0272d; font-size: 11px; font-weight: 800; letter-spacing: .05em; border: 1.5px solid #c0272d; border-radius: 4px; padding: 1px 5px; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
     .stock-row.is-onhold { opacity: .72; }
     .stock-row.is-onhold .stock-thumb { filter: grayscale(.55); }
+    .stock-zoom-overlay { position: fixed; inset: 0; background: rgba(20,4,14,.94); z-index: 9999; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 18px; box-sizing: border-box; }
+    .stock-zoom-overlay img { max-width: 96vw; max-height: 82vh; object-fit: contain; border-radius: 8px; }
+    .stock-zoom-caption { color: #fff; font-size: 17px; font-weight: 700; margin-top: 14px; text-align: center; }
+    .stock-zoom-close { position: absolute; top: 14px; right: 14px; width: 42px; height: 42px; border-radius: 50%; border: none; background: rgba(255,255,255,.16); color: #fff; font-size: 20px; cursor: pointer; }
     .stock-hold-tag { color: #b26a00; font-size: 11px; font-weight: 800; letter-spacing: .05em; border: 1.5px solid #b26a00; border-radius: 4px; padding: 1px 5px; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
     .stock-field select { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid #e8cfd8; border-radius: 10px; font-size: 16px; font-family: Manrope, sans-serif; background: #fff; }
     .cat-tag { display: inline-block; background: #742654; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-left: 8px; vertical-align: middle; }
@@ -147,6 +151,7 @@
     </div>
 
   </div>
-  <script src="/stock.js?v=20261205a"></script>
+  <div id="stock-zoom" class="stock-zoom-overlay"><button type="button" class="stock-zoom-close" aria-label="Close">✕</button><img id="stock-zoom-img" alt="" /><div id="stock-zoom-caption" class="stock-zoom-caption"></div></div>
+<script src="/stock.js?v=20261205b"></script>
 </body>
 </html>
