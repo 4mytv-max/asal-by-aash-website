@@ -17,6 +17,8 @@
   var fabricPreviewWrap = document.getElementById('fabric-preview-wrap');
   var fabricPreview = document.getElementById('fabric-preview');
   var nameInput = document.getElementById('fabric-name');
+  var categorySelect = document.getElementById('fabric-category');
+  var categoryNewInput = document.getElementById('fabric-category-new');
   var suggestBtn = document.getElementById('suggest-btn');
   var publishBtn = document.getElementById('publish-btn');
   var publishStatus = document.getElementById('publish-status');
@@ -26,6 +28,88 @@
   function setStatus(el, msg, kind) {
     el.textContent = msg || '';
     el.className = 'stock-status' + (kind ? ' ' + kind : '');
+  }
+
+  // --- Category select (shared by the Add form and Edit mode) ---
+  var NEW_CATEGORY_VALUE = '__new__';
+  var FALLBACK_CATEGORIES = ['Co-ord Sets', 'Kurtis', 'Frock Nighties', 'Kids Wear'];
+
+  function rowCategory(r) {
+    return (r && r.category && String(r.category).trim()) || 'Co-ord Sets';
+  }
+
+  function syncCategoryNewVisibility() {
+    if (!categorySelect || !categoryNewInput) return;
+    var show = categorySelect.value === NEW_CATEGORY_VALUE;
+    categoryNewInput.style.display = show ? 'block' : 'none';
+    if (show) categoryNewInput.focus();
+  }
+
+  // Rebuild the options from the catalog rows' distinct categories
+  // (fallback list when there are no rows yet), keeping the current
+  // selection whenever it still exists.
+  function populateCategoryOptions(rows) {
+    if (!categorySelect) return;
+    var prev = categorySelect.value;
+    var cats = [];
+    (rows || []).forEach(function (r) {
+      var c = rowCategory(r);
+      if (cats.indexOf(c) === -1) cats.push(c);
+    });
+    if (!cats.length) cats = FALLBACK_CATEGORIES.slice();
+    categorySelect.innerHTML = '';
+    cats.forEach(function (c) {
+      var opt = document.createElement('option');
+      opt.value = c;
+      opt.textContent = c;
+      categorySelect.appendChild(opt);
+    });
+    var newOpt = document.createElement('option');
+    newOpt.value = NEW_CATEGORY_VALUE;
+    newOpt.textContent = '＋ New category…';
+    categorySelect.appendChild(newOpt);
+    if (prev === NEW_CATEGORY_VALUE) categorySelect.value = NEW_CATEGORY_VALUE;
+    else if (prev && cats.indexOf(prev) !== -1) categorySelect.value = prev;
+    else categorySelect.value = cats[0];
+    syncCategoryNewVisibility();
+  }
+
+  // Prefill the select for Edit mode, adding the row's category as an
+  // option first if it is not already there.
+  function setCategorySelection(cat) {
+    if (!categorySelect) return;
+    var found = false;
+    Array.prototype.forEach.call(categorySelect.options, function (o) { if (o.value === cat) found = true; });
+    if (!found) {
+      var opt = document.createElement('option');
+      opt.value = cat;
+      opt.textContent = cat;
+      categorySelect.insertBefore(opt, categorySelect.options[categorySelect.options.length - 1] || null);
+    }
+    categorySelect.value = cat;
+    if (categoryNewInput) categoryNewInput.value = '';
+    syncCategoryNewVisibility();
+  }
+
+  function resetCategorySelection() {
+    if (!categorySelect) return;
+    if (categoryNewInput) categoryNewInput.value = '';
+    categorySelect.value = categorySelect.options.length ? categorySelect.options[0].value : '';
+    syncCategoryNewVisibility();
+  }
+
+  function chosenCategory() {
+    if (!categorySelect) return 'Co-ord Sets';
+    if (categorySelect.value === NEW_CATEGORY_VALUE) {
+      var v = categoryNewInput ? categoryNewInput.value.trim() : '';
+      return v || 'Co-ord Sets';
+    }
+    return categorySelect.value || 'Co-ord Sets';
+  }
+
+  if (categorySelect) {
+    categorySelect.addEventListener('change', syncCategoryNewVisibility);
+    populateCategoryOptions([]);
   }
 
   function adminFetch(path, opts) {
@@ -281,6 +365,7 @@
         var body = {
           fabric_name: name,
           fabric_image_url: fabricUrl,
+          category: chosenCategory(),
           model_names: models.map(function (m) { return m.name; }),
           model_image_urls: models.map(function (m) { return m.url; }),
           model_prices: models.map(function (m) { return m.price; }),
@@ -302,6 +387,7 @@
             fabricUrl = null;
             fabricPreviewWrap.style.display = 'none';
             nameInput.value = '';
+            resetCategorySelection();
             suggestBtn.disabled = true;
             document.querySelector('.stock-models').innerHTML = '';
             modelCount = 0;
@@ -332,6 +418,7 @@
     }).filter(function (m) { return m.image_url || m.name; });
     // Populate form
     nameInput.value = row.fabric_name || '';
+    setCategorySelection(rowCategory(row));
     fabricUrl = row.fabric_image_url || null;
     if (fabricUrl) {
       fabricPreview.src = fabricUrl;
@@ -367,6 +454,7 @@
     editingId = null;
     editingModels = [];
     nameInput.value = '';
+    resetCategorySelection();
     fabricUrl = null;
     fabricInput.value = '';
     fabricPreviewWrap.style.display = 'none';
@@ -415,6 +503,7 @@
       .then(function (res) {
         if (requireAuth(res) || !res.ok) return;
         var rows = res.d.rows || [];
+        populateCategoryOptions(rows);
         var inStockCount = rows.filter(function (r) { return !r.sold_out; }).length;
         var soldOutCount = rows.length - inStockCount;
         stockCount.textContent = inStockCount + (inStockCount === 1 ? ' fabric' : ' fabrics') + ' in stock' +
@@ -434,7 +523,7 @@
           html += '<div class="stock-row' + (r.sold_out ? ' is-soldout' : '') + '" data-row-id="' + r.id + '">' +
             '<div class="stock-row-main">' +
             (r.fabric_image_url ? '<img class="stock-thumb" src="' + esc(r.fabric_image_url) + '" alt="" loading="lazy" />' : '') +
-            '<span>' + esc(r.fabric_name) + (r.sold_out ? '<span class="stock-soldout-tag">SOLD OUT</span>' : '') + ' <small>(' + photoCount + ' photos)</small></span>' +
+            '<span>' + esc(r.fabric_name) + '<span class="cat-tag">' + esc(rowCategory(r)) + '</span>' + (r.sold_out ? '<span class="stock-soldout-tag">SOLD OUT</span>' : '') + ' <small>(' + photoCount + ' photos)</small></span>' +
             '<div class="stock-row-actions">' +
             '<label class="stock-soldout-toggle"><input type="checkbox" data-stock-soldout="' + r.id + '"' + (r.sold_out ? ' checked' : '') + ' /> Stock Out</label>' +
             '<button type="button" class="stock-view-btn" data-stock-view="' + r.id + '">👁️ Photos</button>' +

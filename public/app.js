@@ -9,6 +9,7 @@
     catalog: [],
     isOwner: false,
     adminToken: sessionStorage.getItem('asal_admin_token') || null,
+    activeCategory: 'All',
   };
 
   // ---------- Utilities ----------
@@ -125,11 +126,48 @@
     return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   }
 
+  function rowCategory(r) {
+    return (r.category && String(r.category).trim()) || 'Co-ord Sets';
+  }
+
+  // Category tabs: 'All' first, then each category in order of first
+  // appearance in the catalog. A category with no rows never appears.
+  function renderTabs() {
+    var wrap = document.getElementById('cat-tabs');
+    if (!wrap) return;
+    var cats = [];
+    var counts = {};
+    state.catalog.forEach(function (r) {
+      var cat = rowCategory(r);
+      if (!counts[cat]) { counts[cat] = 0; cats.push(cat); }
+      counts[cat]++;
+    });
+    if (state.activeCategory !== 'All' && !counts[state.activeCategory]) state.activeCategory = 'All';
+    var html = '<button type="button" role="tab" class="cat-tab' + (state.activeCategory === 'All' ? ' active' : '') + '" data-cat="All">All<span class="n">' + state.catalog.length + '</span></button>';
+    cats.forEach(function (cat) {
+      html += '<button type="button" role="tab" class="cat-tab' + (state.activeCategory === cat ? ' active' : '') + '" data-cat="' + esc(cat) + '">' + esc(cat) + '<span class="n">' + counts[cat] + '</span></button>';
+    });
+    wrap.innerHTML = html;
+    wrap.querySelectorAll('.cat-tab').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.activeCategory = btn.getAttribute('data-cat');
+        renderCatalog();
+      });
+    });
+  }
+
   function renderCatalog() {
     var c = state.content;
+    renderTabs();
+    // Title + hero button counts stay GLOBAL (all available fabrics),
+    // regardless of the active category filter.
+    var globalTotal = state.catalog.filter(function (r) { return !r.sold_out; }).length;
+    var rows = state.catalog;
+    if (state.activeCategory !== 'All') {
+      rows = rows.filter(function (r) { return rowCategory(r) === state.activeCategory; });
+    }
     // Customers see sold-out rows last; the owner keeps the true saved order
     // so the move buttons never bake the sold-out position into sort_order.
-    var rows = state.catalog;
     if (!state.isOwner) {
       rows = rows.filter(function (r) { return !r.sold_out; })
         .concat(rows.filter(function (r) { return r.sold_out; }));
@@ -138,11 +176,11 @@
     var total = rows.filter(function (r) { return !r.sold_out; }).length;
     var labelWidth = Math.max(2, String(total).length);
 
-    // Update counts
+    // Update counts (global)
     var title = document.getElementById('collections-title');
-    if (title) title.textContent = numberToWords(total) + ' exclusive ' + (total === 1 ? 'print' : 'prints') + '.';
+    if (title) title.textContent = numberToWords(globalTotal) + ' exclusive ' + (globalTotal === 1 ? 'print' : 'prints') + '.';
     var btnLabel = document.getElementById('fabric-count-button-label');
-    if (btnLabel) btnLabel.textContent = 'Explore ' + total + ' ' + (total === 1 ? 'fabric' : 'fabrics');
+    if (btnLabel) btnLabel.textContent = 'Explore ' + globalTotal + ' ' + (globalTotal === 1 ? 'fabric' : 'fabrics');
 
     var html = '';
     var availIdx = 0;

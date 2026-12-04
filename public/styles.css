@@ -742,3 +742,8 @@ p.hero-estd {
 .admin-add-model-btn { display: block; width: 100%; padding: 12px; margin: 8px 0 16px; border: 2px dashed #d4a0b0; background: #fff; color: #a0506a; border-radius: 10px; font-size: 14px; cursor: pointer; }
 .admin-add-model-btn:hover { background: #fdf0f4; }
 .admin-remove-model-btn { margin-top: 8px; padding: 6px 12px; background: #c0392b; color: #fff; border: none; border-radius: 8px; font-size: 12px; cursor: pointer; }
+.cat-tabs { display:flex; gap:8px; overflow-x:auto; padding:2px 2px 20px; scrollbar-width:none; }
+.cat-tabs::-webkit-scrollbar { display:none; }
+.cat-tab { flex:0 0 auto; font-family:var(--sans); font-weight:700; font-size:13.5px; letter-spacing:.01em; padding:10px 18px; border-radius:999px; border:1.5px solid var(--line); background:var(--paper); color:var(--plum); cursor:pointer; }
+.cat-tab.active { background:var(--plum); border-color:var(--plum); color:#fff; }
+.cat-tab .n { opacity:.6; font-weight:600; margin-left:5px; font-size:12px; }

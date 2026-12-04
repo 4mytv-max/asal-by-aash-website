@@ -277,11 +277,21 @@ async function migrateSoldOut() {
   }
 }
 
+async function migrateCategory() {
+  const cols = (await db.execute('PRAGMA table_info(fabric_rows)')).rows.map((c) => c.name);
+  if (!cols.includes('category')) {
+    await db.execute("ALTER TABLE fabric_rows ADD COLUMN category TEXT DEFAULT 'Co-ord Sets'");
+    console.log('Added category column to fabric_rows');
+  }
+  await db.execute("UPDATE fabric_rows SET category = 'Co-ord Sets' WHERE category IS NULL OR TRIM(category) = ''");
+}
+
 async function initDb() {
   for (const sql of SCHEMA_STATEMENTS) await db.execute(sql);
   await seedIfEmpty();
   await migrateModelsJson();
   await migrateSoldOut();
+  await migrateCategory();
 }
 
 // --- Middleware ---
@@ -366,6 +376,13 @@ function rowModels(r) {
   }
   return models;
 }
+// Sanitize a category coming from an admin request or a DB row:
+// string, trimmed, max 40 chars; empty/missing falls back to 'Co-ord Sets'.
+function cleanCategory(v) {
+  const s = typeof v === 'string' ? v.trim().slice(0, 40) : '';
+  return s || 'Co-ord Sets';
+}
+
 function rowToJson(r) {
   const models = rowModels(r);
   return {
@@ -376,6 +393,7 @@ function rowToJson(r) {
     model_image_urls: models.map(m => m.image_key || ''),
     model_prices: models.map(m => m.price || ''),
     sold_out: !!num(r.sold_out),
+    category: cleanCategory(r.category),
   };
 }
 
@@ -483,7 +501,7 @@ function buildModels(namesIn, imgsIn, pricesIn) {
 }
 
 app.post('/api/admin/catalog', requireAdmin, ah(async (req, res) => {
-  const { fabric_name, fabric_image_url, model_names, model_image_urls, model_prices } = req.body || {};
+  const { fabric_name, fabric_image_url, model_names, model_image_urls, model_prices, category } = req.body || {};
   if (!fabric_name) return res.status(400).json({ error: 'fabric_name required' });
   const models = buildModels(model_names, model_image_urls, model_prices);
   const m = (i) => models[i] || { name: MODEL_NAMES[i] || `Model ${i + 1}`, image_key: '', price: '' };
@@ -492,14 +510,14 @@ app.post('/api/admin/catalog', requireAdmin, ah(async (req, res) => {
     sql: `INSERT INTO fabric_rows
       (fabric_name, fabric_image_key, model_1_name, model_1_image_key, model_1_price,
        model_2_name, model_2_image_key, model_2_price, model_3_name, model_3_image_key, model_3_price,
-       model_4_name, model_4_image_key, model_4_price, sort_order, models_json)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       model_4_name, model_4_image_key, model_4_price, sort_order, models_json, category)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [fabric_name, fabric_image_url || '',
       m(0).name, m(0).image_key, m(0).price,
       m(1).name, m(1).image_key, m(1).price,
       m(2).name, m(2).image_key, m(2).price,
       m(3).name, m(3).image_key, m(3).price,
-      nextOrder, JSON.stringify(models)],
+      nextOrder, JSON.stringify(models), cleanCategory(category)],
   });
   const row = (await db.execute({ sql: 'SELECT * FROM fabric_rows WHERE id = ?', args: [num(result.lastInsertRowid)] })).rows[0];
   res.json({ row: rowToJson(row) });
@@ -507,9 +525,13 @@ app.post('/api/admin/catalog', requireAdmin, ah(async (req, res) => {
 
 app.put('/api/admin/catalog/:id', requireAdmin, ah(async (req, res) => {
   const id = Number(req.params.id);
-  const { fabric_name, fabric_image_url, model_names, model_image_urls, model_prices } = req.body || {};
+  const { fabric_name, fabric_image_url, model_names, model_image_urls, model_prices, category } = req.body || {};
   const existing = (await db.execute({ sql: 'SELECT * FROM fabric_rows WHERE id = ?', args: [id] })).rows[0];
   if (!existing) return res.status(404).json({ error: 'Not found' });
+  // Only overwrite the category when the client actually sends one — other
+  // admin clients (e.g. the website edit modal) don't send it and must not
+  // reset a row's category back to the default.
+  const newCategory = category !== undefined ? cleanCategory(category) : cleanCategory(existing.category);
   // Fall back to the row's existing full models (never truncate to 4 on a partial edit).
   const cur = rowModels(existing);
   const names = Array.isArray(model_names) && model_names.length ? model_names : cur.map(m => m.name);
@@ -523,11 +545,11 @@ app.put('/api/admin/catalog/:id', requireAdmin, ah(async (req, res) => {
       model_2_name=?, model_2_image_key=?, model_2_price=?,
       model_3_name=?, model_3_image_key=?, model_3_price=?,
       model_4_name=?, model_4_image_key=?, model_4_price=?,
-      models_json=? WHERE id=?`,
+      models_json=?, category=? WHERE id=?`,
     args: [fabric_name ?? existing.fabric_name, fabric_image_url ?? existing.fabric_image_key,
       m(0).name, m(0).image_key, m(0).price, m(1).name, m(1).image_key, m(1).price,
       m(2).name, m(2).image_key, m(2).price, m(3).name, m(3).image_key, m(3).price,
-      JSON.stringify(models), id],
+      JSON.stringify(models), newCategory, id],
   });
   const row = (await db.execute({ sql: 'SELECT * FROM fabric_rows WHERE id = ?', args: [id] })).rows[0];
   res.json({ row: rowToJson(row) });
@@ -549,13 +571,13 @@ app.post('/api/admin/catalog/restore-seed', requireAdmin, ah(async (req, res) =>
     await db.execute({
       sql: `INSERT INTO fabric_rows
         (fabric_name, fabric_image_key, model_1_name, model_1_image_key, model_2_name, model_2_image_key,
-         model_3_name, model_3_image_key, model_4_name, model_4_image_key, models_json, sort_order)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         model_3_name, model_3_image_key, model_4_name, model_4_image_key, models_json, sort_order, category)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         r.fabric, `/images/catalog/${r.slug}-fabric.${ext}`,
         models[0].name, models[0].image_key, models[1].name, models[1].image_key,
         models[2].name, models[2].image_key, models[3].name, models[3].image_key,
-        JSON.stringify(models), maxOrder + added + 1,
+        JSON.stringify(models), maxOrder + added + 1, 'Co-ord Sets',
       ],
     });
     added++;

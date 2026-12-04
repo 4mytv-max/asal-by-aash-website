@@ -65,6 +65,8 @@
     .stock-row.is-soldout { opacity: .72; }
     .stock-row.is-soldout .stock-thumb { filter: grayscale(.55); }
     .stock-soldout-tag { color: #c0272d; font-size: 11px; font-weight: 800; letter-spacing: .05em; border: 1.5px solid #c0272d; border-radius: 4px; padding: 1px 5px; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
+    .stock-field select { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid #e8cfd8; border-radius: 10px; font-size: 16px; font-family: Manrope, sans-serif; background: #fff; }
+    .cat-tag { display: inline-block; background: #742654; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-left: 8px; vertical-align: middle; }
   </style>
 </head>
 <body>
@@ -110,7 +112,13 @@
         </div>
 
         <div class="stock-field">
-          <label>3. Model photos (optional — as many as you want)</label>
+          <label for="fabric-category">3. Category</label>
+          <select id="fabric-category"></select>
+          <input type="text" id="fabric-category-new" placeholder="New category name" style="display:none; margin-top:8px;" />
+        </div>
+
+        <div class="stock-field">
+          <label>4. Model photos (optional — as many as you want)</label>
           <div class="stock-models"></div>
           <button type="button" id="add-model-btn" class="stock-add-btn">+ Add More Photos</button>
           <button type="button" id="multi-select-btn" class="stock-add-btn">📸 Select Multiple from Gallery</button>
@@ -132,6 +140,6 @@
     </div>
 
   </div>
-  <script src="/stock.js?v=20261112a"></script>
+  <script src="/stock.js?v=20261204a"></script>
 </body>
 </html>
