@@ -160,14 +160,18 @@
     if (!wrap) return;
     var cats = [];
     var counts = {};
+    var availTotal = 0;
     state.catalog.forEach(function (r) {
       var cat = rowCategory(r);
       if (!counts[cat]) { counts[cat] = 0; cats.push(cat); }
-      counts[cat]++;
+      // Counts show AVAILABLE fabrics only — sold-out rows are never
+      // counted (a category whose rows are all sold out shows 0, but its
+      // tab still appears: presence is tracked by the cats list itself).
+      if (!r.sold_out) { counts[cat]++; availTotal++; }
     });
     cats = orderCategories(cats);
-    if (state.activeCategory !== 'All' && !counts[state.activeCategory]) state.activeCategory = 'All';
-    var html = '<button type="button" role="tab" class="cat-tab' + (state.activeCategory === 'All' ? ' active' : '') + '" data-cat="All">All<span class="n">' + state.catalog.length + '</span></button>';
+    if (state.activeCategory !== 'All' && cats.indexOf(state.activeCategory) === -1) state.activeCategory = 'All';
+    var html = '<button type="button" role="tab" class="cat-tab' + (state.activeCategory === 'All' ? ' active' : '') + '" data-cat="All">All<span class="n">' + availTotal + '</span></button>';
     cats.forEach(function (cat) {
       html += '<button type="button" role="tab" class="cat-tab' + (state.activeCategory === cat ? ' active' : '') + '" data-cat="' + esc(cat) + '">' + esc(cat) + '<span class="n">' + counts[cat] + '</span></button>';
     });

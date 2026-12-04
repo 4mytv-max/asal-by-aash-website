@@ -560,7 +560,10 @@
         var groupCats = groups.map(function (g) { return g.cat; });
         var html = '';
         groups.forEach(function (g, ci) {
-          html += '<h3 class="stock-cat-group">' + esc(g.cat) + '<span class="n">' + g.rows.length + (g.rows.length === 1 ? ' fabric' : ' fabrics') + '</span>' +
+          // Heading count = available fabrics only (sold-out rows are
+          // still listed in the group below, just never counted).
+          var gAvail = g.rows.filter(function (r) { return !r.sold_out; }).length;
+          html += '<h3 class="stock-cat-group">' + esc(g.cat) + '<span class="n">' + gAvail + (gAvail === 1 ? ' fabric' : ' fabrics') + '</span>' +
             '<span class="stock-cat-order-btns">' +
             '<button type="button" class="stock-move-btn" data-cat-move="' + ci + '" data-dir="up" title="Move category up"' + (ci === 0 ? ' disabled' : '') + '>⬆️</button>' +
             '<button type="button" class="stock-move-btn" data-cat-move="' + ci + '" data-dir="down" title="Move category down"' + (ci === groups.length - 1 ? ' disabled' : '') + '>⬇️</button>' +
