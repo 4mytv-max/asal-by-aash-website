@@ -289,6 +289,14 @@ async function migrateSoldOut() {
   }
 }
 
+async function migrateOnHold() {
+  const cols = (await db.execute('PRAGMA table_info(fabric_rows)')).rows.map((c) => c.name);
+  if (!cols.includes('on_hold')) {
+    await db.execute('ALTER TABLE fabric_rows ADD COLUMN on_hold INTEGER DEFAULT 0');
+    console.log('Added on_hold column to fabric_rows');
+  }
+}
+
 async function migrateCategory() {
   const cols = (await db.execute('PRAGMA table_info(fabric_rows)')).rows.map((c) => c.name);
   if (!cols.includes('category')) {
@@ -316,6 +324,7 @@ async function initDb() {
   await migrateModelsJson();
   await migrateSoldOut();
   await migrateCategory();
+  await migrateOnHold();
   await migrateUpdatedAt();
 }
 
@@ -418,13 +427,14 @@ function rowToJson(r) {
     model_image_urls: models.map(m => m.image_key || ''),
     model_prices: models.map(m => m.price || ''),
     sold_out: !!num(r.sold_out),
+    on_hold: !!num(r.on_hold),
     category: cleanCategory(r.category),
     updated_at: r.updated_at == null ? null : num(r.updated_at),
   };
 }
 
 app.get('/api/catalog', ah(async (req, res) => {
-  const rows = (await db.execute('SELECT * FROM fabric_rows ORDER BY sort_order ASC, id ASC')).rows;
+  const rows = (await db.execute('SELECT * FROM fabric_rows WHERE COALESCE(on_hold, 0) = 0 ORDER BY sort_order ASC, id ASC')).rows;
   res.json({ rows: rows.map(rowToJson) });
 }));
 
@@ -577,6 +587,19 @@ app.put('/api/admin/catalog/:id', requireAdmin, ah(async (req, res) => {
       m(2).name, m(2).image_key, m(2).price, m(3).name, m(3).image_key, m(3).price,
       JSON.stringify(models), newCategory, Math.floor(Date.now() / 1000), id],
   });
+  const row = (await db.execute({ sql: 'SELECT * FROM fabric_rows WHERE id = ?', args: [id] })).rows[0];
+  res.json({ row: rowToJson(row) });
+}));
+
+// Put a whole fabric row on hold / release it (Stock Manager tick box).
+// Held rows are hidden from the public website entirely; only the on_hold
+// flag changes — sort_order and updated_at are never touched, so releasing
+// restores the row to its exact original position.
+app.post('/api/admin/catalog/:id/hold', requireAdmin, ah(async (req, res) => {
+  const id = Number(req.params.id);
+  const onHold = (req.body || {}).on_hold ? 1 : 0;
+  const result = await db.execute({ sql: 'UPDATE fabric_rows SET on_hold = ? WHERE id = ?', args: [onHold, id] });
+  if (!num(result.rowsAffected)) return res.status(404).json({ error: 'Not found' });
   const row = (await db.execute({ sql: 'SELECT * FROM fabric_rows WHERE id = ?', args: [id] })).rows[0];
   res.json({ row: rowToJson(row) });
 }));
