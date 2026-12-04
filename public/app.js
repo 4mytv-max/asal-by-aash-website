@@ -714,9 +714,9 @@
         return;
       }
       var tmp = ids[idx]; ids[idx] = ids[nidx]; ids[nidx] = tmp;
-      adminFetch('/api/admin/catalog/reorder', {
+      fetch('/api/admin/catalog/reorder', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Token': state.adminToken },
         body: JSON.stringify({ order: ids }),
       }).then(function (res) {
         if (res.ok) loadCatalog();
