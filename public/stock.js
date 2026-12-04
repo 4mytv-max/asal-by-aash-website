@@ -575,12 +575,13 @@
             if (u) photos += '<img src="' + esc(u) + '" alt="Model ' + (i+1) + '" loading="lazy" title="' + esc((r.model_names||[])[i]||('Model '+(i+1))) + '" />';
           });
           var photoCount = (r.model_image_urls || []).filter(function(u){return u;}).length + (r.fabric_image_url ? 1 : 0);
-          html += '<div class="stock-row' + (r.sold_out ? ' is-soldout' : '') + '" data-row-id="' + r.id + '">' +
+          html += '<div class="stock-row' + (r.sold_out ? ' is-soldout' : '') + (r.on_hold ? ' is-onhold' : '') + '" data-row-id="' + r.id + '">' +
             '<div class="stock-row-main">' +
             (r.fabric_image_url ? '<img class="stock-thumb" src="' + esc(r.fabric_image_url) + '" alt="" loading="lazy" />' : '') +
-            '<span>' + esc(r.fabric_name) + (r.sold_out ? '<span class="stock-soldout-tag">SOLD OUT</span>' : '') + ' <small>(' + photoCount + ' photos)</small></span>' +
+            '<span>' + esc(r.fabric_name) + (r.sold_out ? '<span class="stock-soldout-tag">SOLD OUT</span>' : '') + (r.on_hold ? '<span class="stock-hold-tag">🔒 ON HOLD</span>' : '') + ' <small>(' + photoCount + ' photos)</small></span>' +
             '<div class="stock-row-actions">' +
             '<label class="stock-soldout-toggle"><input type="checkbox" data-stock-soldout="' + r.id + '"' + (r.sold_out ? ' checked' : '') + ' /> Stock Out</label>' +
+            '<label class="stock-soldout-toggle"><input type="checkbox" data-stock-hold="' + r.id + '"' + (r.on_hold ? ' checked' : '') + ' /> Hold</label>' +
             '<button type="button" class="stock-view-btn" data-stock-view="' + r.id + '">👁️ Photos</button>' +
             '<button type="button" class="stock-edit-btn" data-stock-edit="' + r.id + '">✏️ Edit</button>' +
             '<button type="button" class="stock-move-btn" data-stock-move="' + r.id + '" data-dir="up" title="Move up"' + (gi === 0 ? ' disabled' : '') + '>⬆️</button>' +
@@ -724,6 +725,36 @@
               box.checked = !box.checked;
               box.disabled = false;
               setStatus(publishStatus, 'Could not update Sold Out. Try again.', 'err');
+            });
+          });
+        });
+        // Hold toggle
+        stockList.querySelectorAll('[data-stock-hold]').forEach(function (box) {
+          box.addEventListener('change', function () {
+            var id = box.getAttribute('data-stock-hold');
+            var row = rows.find(function (x) { return String(x.id) === String(id); });
+            var name = row ? row.fabric_name : '';
+            box.disabled = true;
+            adminFetch('/api/admin/catalog/' + id + '/hold', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ on_hold: box.checked }),
+            }).then(function (res) {
+              if (requireAuth(res)) return;
+              if (res.ok) {
+                setStatus(publishStatus, box.checked
+                  ? '🔒 "' + name + '" is now ON HOLD — hidden from the website until you release it.'
+                  : '✅ "' + name + '" is off hold — visible on the website again.', 'ok');
+                loadStockList();
+              } else {
+                box.checked = !box.checked;
+                box.disabled = false;
+                setStatus(publishStatus, 'Could not update Hold. Try again.', 'err');
+              }
+            }).catch(function () {
+              box.checked = !box.checked;
+              box.disabled = false;
+              setStatus(publishStatus, 'Could not update Hold. Try again.', 'err');
             });
           });
         });
