@@ -208,7 +208,7 @@
       } else if (soldOut) {
         html += '<p class="collection-note">Sold out</p>';
       } else {
-        var modelCount = row.model_names.filter(function(m) { return m; }).length;
+        var modelCount = row.model_names.filter(function(m, mi) { return m && row.model_image_urls[mi]; }).length;
         html += '<p class="collection-note">1 fabric · ' + modelCount + ' model' + (modelCount === 1 ? '' : 's') + '</p>';
       }
       html += '</header>' +
@@ -236,6 +236,7 @@
         var mimg = row.model_image_urls[mi];
         var price = row.model_prices[mi];
         if (!mname) return;
+        if (!mimg) return;
         var num = String(mi + 1).padStart(2, '0');
         var modelCta = isOwner
           ? '<span class="manage-label">Manage in Edit</span>'
