@@ -524,6 +524,19 @@
     });
     div.querySelector('.model-remove').addEventListener('click', function () { div.remove(); });
   }
+  // Full-screen photo viewer: tap a stock photo to confirm the fabric
+  var stockZoom = document.getElementById('stock-zoom');
+  var stockZoomImg = document.getElementById('stock-zoom-img');
+  var stockZoomCaption = document.getElementById('stock-zoom-caption');
+  function openStockZoom(src, name) {
+    if (!stockZoom || !src) return;
+    stockZoomImg.src = src;
+    stockZoomCaption.textContent = name || '';
+    stockZoom.style.display = 'flex';
+  }
+  function closeStockZoom() { if (stockZoom) stockZoom.style.display = 'none'; }
+  if (stockZoom) stockZoom.addEventListener('click', closeStockZoom);
+
   function loadStockList() {
     fetch('/api/content')
       .then(function (r) { return r.json(); })
@@ -559,39 +572,47 @@
         groups = orderGroups(groups);
         var groupCats = groups.map(function (g) { return g.cat; });
         var html = '';
+        function buildRow(r, gi, rowTotal, soldSection) {
+          var photos = '';
+          if (r.fabric_image_url) photos += '<img src="' + esc(r.fabric_image_url) + '" alt="Fabric" loading="lazy" title="Fabric" data-zoom-name="' + esc(r.fabric_name) + ' \u2014 Fabric" />';
+          (r.model_image_urls || []).forEach(function (u, i) {
+            if (u) photos += '<img src="' + esc(u) + '" alt="Model ' + (i+1) + '" loading="lazy" title="' + esc((r.model_names||[])[i]||('Model '+(i+1))) + '" data-zoom-name="' + esc(r.fabric_name) + ' \u2014 ' + esc((r.model_names||[])[i]||('Model '+(i+1))) + '" />';
+          });
+          var photoCount = (r.model_image_urls || []).filter(function(u){return u;}).length + (r.fabric_image_url ? 1 : 0);
+          var rowHtml = '<div class="stock-row' + (r.sold_out ? ' is-soldout' : '') + (r.on_hold ? ' is-onhold' : '') + '" data-row-id="' + r.id + '">' +
+            '<div class="stock-row-main">' +
+            (r.fabric_image_url ? '<img class="stock-thumb" data-zoom-name="' + esc(r.fabric_name) + '" src="' + esc(r.fabric_image_url) + '" alt="" loading="lazy" />' : '') +
+            '<span>' + esc(r.fabric_name) + (r.sold_out ? '<span class="stock-soldout-tag">SOLD OUT</span>' : '') + (r.on_hold ? '<span class="stock-hold-tag">🔒 ON HOLD</span>' : '') + ' <small>(' + photoCount + ' photos)</small></span>' +
+            '<div class="stock-row-actions">' +
+            '<label class="stock-soldout-toggle"><input type="checkbox" data-stock-soldout="' + r.id + '"' + (r.sold_out ? ' checked' : '') + ' /> Stock Out</label>' +
+            (soldSection ? '' : '<label class="stock-soldout-toggle"><input type="checkbox" data-stock-hold="' + r.id + '"' + (r.on_hold ? ' checked' : '') + ' /> Hold</label>') +
+            '<button type="button" class="stock-view-btn" data-stock-view="' + r.id + '">👁️ Photos</button>' +
+            '<button type="button" class="stock-edit-btn" data-stock-edit="' + r.id + '">✏️ Edit</button>' +
+            (soldSection ? '' : '<button type="button" class="stock-move-btn" data-stock-move="' + r.id + '" data-dir="up" title="Move up"' + (gi === 0 ? ' disabled' : '') + '>⬆️</button>') +
+            (soldSection ? '' : '<button type="button" class="stock-move-btn" data-stock-move="' + r.id + '" data-dir="down" title="Move down"' + (gi === rowTotal - 1 ? ' disabled' : '') + '>⬇️</button>') +
+            '<button type="button" class="stock-delete-btn" data-stock-delete="' + r.id + '">🗑️ Delete</button>' +
+            '</div></div>' +
+            '<div class="stock-photos" id="stock-photos-' + r.id + '" style="display:none">' + photos + '</div>' +
+            '</div>';
+          return rowHtml;
+        }
         groups.forEach(function (g, ci) {
           // Heading count = available fabrics only (sold-out rows are
-          // still listed in the group below, just never counted).
+          // never counted; they render in the Sold Out section at the end).
           var gAvail = g.rows.filter(function (r) { return !r.sold_out; }).length;
           html += '<h3 class="stock-cat-group">' + esc(g.cat) + '<span class="n">' + gAvail + (gAvail === 1 ? ' fabric' : ' fabrics') + '</span>' +
             '<span class="stock-cat-order-btns">' +
             '<button type="button" class="stock-move-btn" data-cat-move="' + ci + '" data-dir="up" title="Move category up"' + (ci === 0 ? ' disabled' : '') + '>⬆️</button>' +
             '<button type="button" class="stock-move-btn" data-cat-move="' + ci + '" data-dir="down" title="Move category down"' + (ci === groups.length - 1 ? ' disabled' : '') + '>⬇️</button>' +
             '</span></h3>';
-          g.rows.forEach(function (r, gi) {
-          var photos = '';
-          if (r.fabric_image_url) photos += '<img src="' + esc(r.fabric_image_url) + '" alt="Fabric" loading="lazy" title="Fabric" />';
-          (r.model_image_urls || []).forEach(function (u, i) {
-            if (u) photos += '<img src="' + esc(u) + '" alt="Model ' + (i+1) + '" loading="lazy" title="' + esc((r.model_names||[])[i]||('Model '+(i+1))) + '" />';
-          });
-          var photoCount = (r.model_image_urls || []).filter(function(u){return u;}).length + (r.fabric_image_url ? 1 : 0);
-          html += '<div class="stock-row' + (r.sold_out ? ' is-soldout' : '') + (r.on_hold ? ' is-onhold' : '') + '" data-row-id="' + r.id + '">' +
-            '<div class="stock-row-main">' +
-            (r.fabric_image_url ? '<img class="stock-thumb" src="' + esc(r.fabric_image_url) + '" alt="" loading="lazy" />' : '') +
-            '<span>' + esc(r.fabric_name) + (r.sold_out ? '<span class="stock-soldout-tag">SOLD OUT</span>' : '') + (r.on_hold ? '<span class="stock-hold-tag">🔒 ON HOLD</span>' : '') + ' <small>(' + photoCount + ' photos)</small></span>' +
-            '<div class="stock-row-actions">' +
-            '<label class="stock-soldout-toggle"><input type="checkbox" data-stock-soldout="' + r.id + '"' + (r.sold_out ? ' checked' : '') + ' /> Stock Out</label>' +
-            '<label class="stock-soldout-toggle"><input type="checkbox" data-stock-hold="' + r.id + '"' + (r.on_hold ? ' checked' : '') + ' /> Hold</label>' +
-            '<button type="button" class="stock-view-btn" data-stock-view="' + r.id + '">👁️ Photos</button>' +
-            '<button type="button" class="stock-edit-btn" data-stock-edit="' + r.id + '">✏️ Edit</button>' +
-            '<button type="button" class="stock-move-btn" data-stock-move="' + r.id + '" data-dir="up" title="Move up"' + (gi === 0 ? ' disabled' : '') + '>⬆️</button>' +
-            '<button type="button" class="stock-move-btn" data-stock-move="' + r.id + '" data-dir="down" title="Move down"' + (gi === g.rows.length - 1 ? ' disabled' : '') + '>⬇️</button>' +
-            '<button type="button" class="stock-delete-btn" data-stock-delete="' + r.id + '">🗑️ Delete</button>' +
-            '</div></div>' +
-            '<div class="stock-photos" id="stock-photos-' + r.id + '" style="display:none">' + photos + '</div>' +
-            '</div>';
-          });
+          var availRows = g.rows.filter(function (x) { return !x.sold_out; });
+          availRows.forEach(function (r, gi) { html += buildRow(r, gi, availRows.length, false); });
         });
+        var soldRows = rows.filter(function (r) { return r.sold_out; });
+        if (soldRows.length) {
+          html += '<h3 class="stock-cat-group">Sold Out<span class="n">' + soldRows.length + (soldRows.length === 1 ? ' fabric' : ' fabrics') + '</span></h3>';
+          soldRows.forEach(function (r, gi) { html += buildRow(r, gi, soldRows.length, true); });
+        }
         stockList.innerHTML = html;
         // Bind photo toggle
         stockList.querySelectorAll('[data-stock-view]').forEach(function (btn) {
@@ -604,6 +625,11 @@
               btn.textContent = show ? '🙈 Hide' : '👁️ Photos';
             }
           });
+        });
+        // Tap a photo to view it large (confirm look-alike fabrics)
+        stockList.querySelectorAll('.stock-thumb, .stock-photos img').forEach(function (img) {
+          img.style.cursor = 'zoom-in';
+          img.addEventListener('click', function () { openStockZoom(img.getAttribute('src'), img.getAttribute('data-zoom-name') || ''); });
         });
         // Bind edit/delete
         stockList.querySelectorAll('[data-stock-delete]').forEach(function (btn) {
