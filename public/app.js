@@ -166,10 +166,11 @@
     if (state.activeCategory !== 'All') {
       rows = rows.filter(function (r) { return rowCategory(r) === state.activeCategory; });
     }
-    // Customer "All" view only: every category mixed together, most recently
-    // updated first. Category tabs and Owner Mode keep the arranged order.
-    // (Array sort is stable, so equal timestamps keep the saved order.)
-    if (!state.isOwner && state.activeCategory === 'All') {
+    // "All" view (customer AND owner): every category mixed together, most
+    // recently updated first — the owner sees and re-orders this same list.
+    // Category tabs keep the arranged sort_order. (Array sort is stable, so
+    // equal timestamps keep the saved order.)
+    if (state.activeCategory === 'All') {
       rows = rows.slice().sort(function (a, b) { return (b.updated_at || 0) - (a.updated_at || 0); });
     }
     // Customers see sold-out rows last; the owner keeps the true saved order
@@ -692,6 +693,26 @@
       var idx = ids.indexOf(id);
       var nidx = idx + dir;
       if (idx < 0 || nidx < 0 || nidx >= ids.length) return;
+      if (state.isOwner && state.activeCategory === 'All') {
+        // Owner "All" view is ordered by updated_at (the customer mixed
+        // order): swap the two rows' updated_at values with the displayed
+        // neighbour. sort_order — and the category-tab order — stay untouched.
+        fetch('/api/admin/catalog/swap-updated', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': state.adminToken },
+          body: JSON.stringify({ id_a: id, id_b: ids[nidx] }),
+        }).then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d && d.rows) {
+            d.rows.forEach(function (u) {
+              var row = state.catalog.find(function (x) { return x.id === u.id; });
+              if (row) row.updated_at = u.updated_at;
+            });
+          }
+          renderCatalog();
+        }).catch(function () { /* leave the list as-is on failure */ });
+        return;
+      }
       var tmp = ids[idx]; ids[idx] = ids[nidx]; ids[nidx] = tmp;
       adminFetch('/api/admin/catalog/reorder', {
         method: 'POST',

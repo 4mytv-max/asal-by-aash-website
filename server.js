@@ -618,6 +618,31 @@ app.post('/api/admin/catalog/reorder', requireAdmin, ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Swap two rows' updated_at values (owner re-ordering of the customer's
+// mixed "All" view from the website Owner Mode). sort_order is never
+// touched here, and the reorder endpoint above never touches updated_at.
+app.post('/api/admin/catalog/swap-updated', requireAdmin, ah(async (req, res) => {
+  const { id_a, id_b } = req.body || {};
+  const a = Number(id_a), b = Number(id_b);
+  if (!Number.isInteger(a) || a <= 0 || !Number.isInteger(b) || b <= 0 || a === b)
+    return res.status(400).json({ error: 'id_a and id_b must be two different row ids' });
+  const ra = (await db.execute({ sql: 'SELECT updated_at FROM fabric_rows WHERE id = ?', args: [a] })).rows[0];
+  const rb = (await db.execute({ sql: 'SELECT updated_at FROM fabric_rows WHERE id = ?', args: [b] })).rows[0];
+  if (!ra || !rb) return res.status(404).json({ error: 'Not found' });
+  let ua = ra.updated_at == null ? null : num(ra.updated_at);
+  let ub = rb.updated_at == null ? null : num(rb.updated_at);
+  // A NULL updated_at sorts as 0 (bottom of the All view). Anchor it just
+  // below the other row first, so the swap still produces a strict order.
+  if (ua === null && ub === null) { ua = Math.floor(Date.now() / 1000); ub = ua - 1; }
+  else if (ua === null) ua = ub - 1;
+  else if (ub === null) ub = ua - 1;
+  await execBatch([
+    { sql: 'UPDATE fabric_rows SET updated_at = ? WHERE id = ?', args: [ub, a] },
+    { sql: 'UPDATE fabric_rows SET updated_at = ? WHERE id = ?', args: [ua, b] },
+  ]);
+  res.json({ ok: true, rows: [{ id: a, updated_at: ub }, { id: b, updated_at: ua }] });
+}));
+
 // Mark a whole fabric row sold out / back in stock (Stock Manager tick box).
 // Only the sold_out flag changes — sort_order is never touched, so unticking
 // restores the row to its exact original position on the website.
