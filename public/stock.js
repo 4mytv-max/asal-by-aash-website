@@ -481,7 +481,7 @@
     setCategorySelection(rowCategory(row));
     fabricUrl = row.fabric_image_url || null;
     if (fabricUrl) {
-      fabricPreview.src = fabricUrl;
+      fabricPreview.src = thumbUrl(fabricUrl);
       fabricPreviewWrap.style.display = 'block';
     }
     // Clear model slots and add existing as slots
@@ -534,6 +534,12 @@
     if (addH2b) addH2b.textContent = 'Add New Fabric';
     setStatus(publishStatus, '');
   }
+  // Thumbnail rule: previews/thumbnails always load the w=200 resized
+  // variant, never the multi-MB original (originals are for zoom only).
+  function thumbUrl(u) {
+    if (!u) return u;
+    return u + (u.indexOf('?') === -1 ? '?w=200' : '&w=200');
+  }
   function addModelSlot(name, price, imgUrl) {
     var container = document.querySelector('.stock-models');
     var div = document.createElement('div');
@@ -544,7 +550,7 @@
     if (!name) { autoName = modelNameDefault(); name = autoName; }
     div.innerHTML =
       '<div class="stock-preview"' + (imgUrl ? ' style="display:block"' : ' style="display:none"') + '>' +
-      '<img src="' + (imgUrl || '') + '" alt="Model preview" /></div>' +
+      '<img src="' + (imgUrl ? thumbUrl(imgUrl) : '') + '" alt="Model preview" /></div>' +
       '<input type="text" class="model-name" placeholder="Model name (e.g. Kurti)" value="' + (name || '').replace(/"/g, '&quot;') + '" />' +
       '<input type="text" class="model-price" placeholder="Price (optional)" value="' + (price || '').replace(/"/g, '&quot;') + '" />' +
       '<input type="file" class="model-photo" accept="image/*" style="display:none" />' +
