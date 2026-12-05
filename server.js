@@ -767,6 +767,28 @@ app.post('/api/admin/upload', requireAdmin, upload.single('image'), ah(async (re
     args: [id, req.file.buffer.toString('base64'), mime, Date.now()],
   });
   res.json({ url: '/api/img/' + id });
+  // Thumbnail rule: pre-generate the resized variants NOW so even the
+  // first view of this photo is fast (thumbnails w=200, cards w=700).
+  // Best-effort and after the response — if sharp is unavailable the
+  // variants simply generate on first request, as before; an upload
+  // never fails because of this.
+  if (sharpLib) {
+    (async function () {
+      try {
+        await ensureVariantsTable();
+        for (const w of [200, 700]) {
+          try {
+            const out = await sharpLib(req.file.buffer)
+              .rotate()
+              .resize({ width: w, withoutEnlargement: true })
+              .jpeg({ quality: 78 })
+              .toBuffer();
+            await db.execute({ sql: 'INSERT OR REPLACE INTO image_variants (vkey, data, mime) VALUES (?, ?, ?)', args: [id + '@w' + w, out.toString('base64'), 'image/jpeg'] });
+          } catch (e) { /* one size failing must not stop the other */ }
+        }
+      } catch (e) { /* variants are an optimisation, never an upload failure */ }
+    })();
+  }
 }));
 
 // Serve an uploaded image from the database.
