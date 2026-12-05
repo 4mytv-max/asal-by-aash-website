@@ -307,7 +307,7 @@
           ? '<span class="manage-label">Manage in Edit</span>'
           : soldOut
             ? '<span class="soldout-cta">Sold out</span>'
-            : '<span class="cta-row">' + (price ? '<span class="price">₹' + esc(price) + '</span>' : '') +
+            : '<span class="cta-row">' + (price ? '<a class="price" href="' + esc(waOrderUrl(row.fabric_name, mname)) + '" target="_blank" rel="noreferrer">₹' + esc(price) + '</a>' : '') +
               '<a class="order-button" href="' + esc(waOrderUrl(row.fabric_name, mname)) + '" target="_blank" rel="noreferrer">' + esc(c.order_button || 'Order on WhatsApp') + ' <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M14 7l5 5-5 5"/></svg></a></span>';
         if (isOwner || soldOut) {
           html += '<div class="product" data-fabric="' + esc(row.fabric_name) + '" data-model="' + esc(mname) + '">' +
