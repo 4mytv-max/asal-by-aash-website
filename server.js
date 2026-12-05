@@ -653,16 +653,17 @@ app.post('/api/admin/catalog/reorder', requireAdmin, ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Swap two rows' updated_at values (owner re-ordering of the customer's
-// mixed "All" view from the website Owner Mode). sort_order is never
-// touched here, and the reorder endpoint above never touches updated_at.
+// Swap two rows' positions (owner re-ordering of the customer's mixed
+// "All" view from the website Owner Mode). BOTH order keys move together —
+// updated_at (All-view order) and sort_order (category-tab order) — so a
+// reorder made anywhere shows up everywhere.
 app.post('/api/admin/catalog/swap-updated', requireAdmin, ah(async (req, res) => {
   const { id_a, id_b } = req.body || {};
   const a = Number(id_a), b = Number(id_b);
   if (!Number.isInteger(a) || a <= 0 || !Number.isInteger(b) || b <= 0 || a === b)
     return res.status(400).json({ error: 'id_a and id_b must be two different row ids' });
-  const ra = (await db.execute({ sql: 'SELECT updated_at FROM fabric_rows WHERE id = ?', args: [a] })).rows[0];
-  const rb = (await db.execute({ sql: 'SELECT updated_at FROM fabric_rows WHERE id = ?', args: [b] })).rows[0];
+  const ra = (await db.execute({ sql: 'SELECT updated_at, sort_order FROM fabric_rows WHERE id = ?', args: [a] })).rows[0];
+  const rb = (await db.execute({ sql: 'SELECT updated_at, sort_order FROM fabric_rows WHERE id = ?', args: [b] })).rows[0];
   if (!ra || !rb) return res.status(404).json({ error: 'Not found' });
   let ua = ra.updated_at == null ? null : num(ra.updated_at);
   let ub = rb.updated_at == null ? null : num(rb.updated_at);
@@ -671,31 +672,37 @@ app.post('/api/admin/catalog/swap-updated', requireAdmin, ah(async (req, res) =>
   if (ua === null && ub === null) { ua = Math.floor(Date.now() / 1000); ub = ua - 1; }
   else if (ua === null) ua = ub - 1;
   else if (ub === null) ub = ua - 1;
+  const oa = num(ra.sort_order) || 0, ob = num(rb.sort_order) || 0;
   await execBatch([
-    { sql: 'UPDATE fabric_rows SET updated_at = ? WHERE id = ?', args: [ub, a] },
-    { sql: 'UPDATE fabric_rows SET updated_at = ? WHERE id = ?', args: [ua, b] },
+    { sql: 'UPDATE fabric_rows SET updated_at = ?, sort_order = ? WHERE id = ?', args: [ub, ob, a] },
+    { sql: 'UPDATE fabric_rows SET updated_at = ?, sort_order = ? WHERE id = ?', args: [ua, oa, b] },
   ]);
-  res.json({ ok: true, rows: [{ id: a, updated_at: ub }, { id: b, updated_at: ua }] });
+  res.json({ ok: true, rows: [{ id: a, updated_at: ub, sort_order: ob }, { id: b, updated_at: ua, sort_order: oa }] });
 }));
 
-// Swap two rows' sort_order values (Stock Manager per-category re-order:
-// the two rows are neighbours inside one category group, so swapping their
-// sort_order exchanges exactly their positions within that group).
-// updated_at is never touched here.
+// Swap two rows' positions (Stock Manager per-category re-order: the two
+// rows are neighbours inside one category group). BOTH order keys move
+// together — sort_order (category-tab order) and updated_at (the website
+// "All" mixed view) — so the Stock Manager order is the order everywhere.
 app.post('/api/admin/catalog/swap-order', requireAdmin, ah(async (req, res) => {
   const { id_a, id_b } = req.body || {};
   const a = Number(id_a), b = Number(id_b);
   if (!Number.isInteger(a) || a <= 0 || !Number.isInteger(b) || b <= 0 || a === b)
     return res.status(400).json({ error: 'id_a and id_b must be two different row ids' });
-  const ra = (await db.execute({ sql: 'SELECT sort_order FROM fabric_rows WHERE id = ?', args: [a] })).rows[0];
-  const rb = (await db.execute({ sql: 'SELECT sort_order FROM fabric_rows WHERE id = ?', args: [b] })).rows[0];
+  const ra = (await db.execute({ sql: 'SELECT sort_order, updated_at FROM fabric_rows WHERE id = ?', args: [a] })).rows[0];
+  const rb = (await db.execute({ sql: 'SELECT sort_order, updated_at FROM fabric_rows WHERE id = ?', args: [b] })).rows[0];
   if (!ra || !rb) return res.status(404).json({ error: 'Not found' });
   const oa = num(ra.sort_order) || 0, ob = num(rb.sort_order) || 0;
+  let ua = ra.updated_at == null ? null : num(ra.updated_at);
+  let ub = rb.updated_at == null ? null : num(rb.updated_at);
+  if (ua === null && ub === null) { ua = Math.floor(Date.now() / 1000); ub = ua - 1; }
+  else if (ua === null) ua = ub - 1;
+  else if (ub === null) ub = ua - 1;
   await execBatch([
-    { sql: 'UPDATE fabric_rows SET sort_order = ? WHERE id = ?', args: [ob, a] },
-    { sql: 'UPDATE fabric_rows SET sort_order = ? WHERE id = ?', args: [oa, b] },
+    { sql: 'UPDATE fabric_rows SET sort_order = ?, updated_at = ? WHERE id = ?', args: [ob, ub, a] },
+    { sql: 'UPDATE fabric_rows SET sort_order = ?, updated_at = ? WHERE id = ?', args: [oa, ua, b] },
   ]);
-  res.json({ ok: true, rows: [{ id: a, sort_order: ob }, { id: b, sort_order: oa }] });
+  res.json({ ok: true, rows: [{ id: a, sort_order: ob, updated_at: ub }, { id: b, sort_order: oa, updated_at: ua }] });
 }));
 
 // Save the owner-chosen category order (Stock Manager group-heading arrows).
@@ -763,8 +770,48 @@ app.post('/api/admin/upload', requireAdmin, upload.single('image'), ah(async (re
 }));
 
 // Serve an uploaded image from the database.
+// Optional ?w=<px> serves a resized JPEG variant (generated once with
+// sharp, then cached in image_variants) so catalog cards stop downloading
+// multi-MB originals on a first visit. No w = the full original (zoom).
+// If sharp is unavailable the original is served — the site never breaks.
+let sharpLib = null;
+try { sharpLib = require('sharp'); } catch (e) { sharpLib = null; }
+let variantsTableReady = null;
+function ensureVariantsTable() {
+  if (!variantsTableReady) {
+    variantsTableReady = db.execute('CREATE TABLE IF NOT EXISTS image_variants (vkey TEXT PRIMARY KEY, data TEXT, mime TEXT)').catch(function () {});
+  }
+  return variantsTableReady;
+}
 app.get('/api/img/:id', ah(async (req, res) => {
   const id = String(req.params.id || '').slice(0, 128);
+  const w = Math.floor(Number(req.query.w) || 0);
+  if (sharpLib && w >= 50 && w <= 2000) {
+    await ensureVariantsTable();
+    const vkey = id + '@w' + w;
+    const vrow = (await db.execute({ sql: 'SELECT data, mime FROM image_variants WHERE vkey = ?', args: [vkey] })).rows[0];
+    if (vrow && vrow.data) {
+      res.set('Content-Type', vrow.mime || 'image/jpeg');
+      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      return res.send(Buffer.from(vrow.data, 'base64'));
+    }
+    const orow = (await db.execute({ sql: 'SELECT data, mime FROM images WHERE id = ?', args: [id] })).rows[0];
+    if (!orow || !orow.data) return res.status(404).end();
+    try {
+      const out = await sharpLib(Buffer.from(orow.data, 'base64'))
+        .rotate()
+        .resize({ width: w, withoutEnlargement: true })
+        .jpeg({ quality: 78 })
+        .toBuffer();
+      db.execute({ sql: 'INSERT OR REPLACE INTO image_variants (vkey, data, mime) VALUES (?, ?, ?)', args: [vkey, out.toString('base64'), 'image/jpeg'] }).catch(function () {});
+      res.set('Content-Type', 'image/jpeg');
+      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      return res.send(out);
+    } catch (e) { /* fall through to the original below */ }
+    res.set('Content-Type', orow.mime || 'image/jpeg');
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.send(Buffer.from(orow.data, 'base64'));
+  }
   const row = (await db.execute({ sql: 'SELECT data, mime FROM images WHERE id = ?', args: [id] })).rows[0];
   if (!row || !row.data) return res.status(404).end();
   res.set('Content-Type', row.mime || 'image/jpeg');
