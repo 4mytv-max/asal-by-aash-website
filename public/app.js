@@ -18,6 +18,13 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  // Card-size variant of a stored image: the server resizes + caches it,
+  // so cards stop downloading multi-MB originals. The lightbox strips the
+  // w parameter again and loads the full original.
+  function imgW(url, w) {
+    if (!url || String(url).indexOf('/api/img/') !== 0) return url;
+    return url + (String(url).indexOf('?') === -1 ? '?' : '&') + 'w=' + w;
+  }
 
   function waOrderUrl(fabric, model) {
     var text = 'Hi ASAL by Aash! I would like to order:\nFabric: ' + fabric + '\nModel: ' + model;
@@ -290,7 +297,7 @@
           ? '<span class="soldout-cta">Sold out</span>'
           : '<span>' + esc(c.fabric_order_button || 'Ask about this fabric') + ' <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M14 7l5 5-5 5"/></svg></span>';
       html += fabricCardOpen +
-        '<div class="product-photo"><img src="' + esc(row.fabric_image_url) + '" alt="' + esc(row.fabric_name) + ' fabric" loading="lazy" />' +
+        '<div class="product-photo"><img src="' + esc(imgW(row.fabric_image_url, 700)) + '" alt="' + esc(row.fabric_name) + ' fabric" loading="lazy" />' +
         (soldOut ? '' : '<span class="fabric-label" data-content="fabric_badge">' + esc(c.fabric_badge || 'FABRIC IN STOCK') + '</span>') +
         stampHTML + '</div>' +
         '<div class="product-copy"><strong>' + esc(row.fabric_name) + '</strong>' + fabricCta + '</div>' + fabricCardClose;
@@ -312,14 +319,14 @@
         if (isOwner || soldOut) {
           html += '<div class="product" data-fabric="' + esc(row.fabric_name) + '" data-model="' + esc(mname) + '">' +
             '<div class="product-photo">' +
-            (mimg ? '<img src="' + esc(mimg) + '" alt="' + esc(malt) + '" loading="lazy" />' : '') +
+            (mimg ? '<img src="' + esc(imgW(mimg, 700)) + '" alt="' + esc(malt) + '" loading="lazy" />' : '') +
             '<span class="product-number">' + num + '</span>' + stampHTML + '</div>' +
             '<div class="product-copy">' + mnameHtml + modelCta + '</div></div>';
         } else {
           html += '<a class="product order-link" href="' + esc(waOrderUrl(row.fabric_name, mname)) + '"' +
             ' data-fabric="' + esc(row.fabric_name) + '" data-model="' + esc(mname) + '" target="_blank" rel="noreferrer">' +
             '<div class="product-photo">' +
-            (mimg ? '<img src="' + esc(mimg) + '" alt="' + esc(malt) + '" loading="lazy" />' : '') +
+            (mimg ? '<img src="' + esc(imgW(mimg, 700)) + '" alt="' + esc(malt) + '" loading="lazy" />' : '') +
             '<span class="product-number">' + num + '</span></div>' +
             '<div class="product-copy">' + mnameHtml + modelCta + '</div></a>';
         }
@@ -380,7 +387,8 @@
       return { x: clientX - r.left, y: clientY - r.top };
     }
     function openLightbox(src, name) {
-      lightboxImage.src = src;
+      // Always load the full original in the lightbox (cards carry ?w=700).
+      lightboxImage.src = String(src || '').replace(/([?&])w=\d+&?/, '$1').replace(/[?&]$/, '');
       lightboxImage.alt = name || '';
       lightboxName.textContent = name || 'Photo preview';
       applyZoom(1, 0, 0);
