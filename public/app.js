@@ -170,7 +170,7 @@
     var availTotal = 0;
     state.catalog.forEach(function (r) {
       var cat = rowCategory(r);
-      if (!counts[cat]) { counts[cat] = 0; cats.push(cat); }
+      if (counts[cat] === undefined) { counts[cat] = 0; cats.push(cat); }
       // Counts show AVAILABLE fabrics only — sold-out rows are never
       // counted (a category whose rows are all sold out shows 0, but its
       // tab still appears: presence is tracked by the cats list itself).
@@ -192,11 +192,11 @@
   }
 
   // Round-robin category interleave for the "All" view: group rows by
-  // category, sort each group by updated_at DESC, order the groups by
-  // their freshest row (freshest category leads), then take one row from
-  // each group in turn — so categories genuinely alternate instead of
-  // clustering into same-category blocks. (Array sort is stable, so equal
-  // timestamps keep the saved order.)
+  // category, order the groups by the owner-saved category order (the
+  // tab order), keep the Stock Manager order (sort_order) inside each
+  // group, then take one row from each group in turn — so categories
+  // genuinely alternate instead of clustering into same-category blocks,
+  // and the arranged order is the order everywhere.
   function interleaveByCategory(rows) {
     var groups = {};
     var order = [];
@@ -205,12 +205,7 @@
       if (!groups[cat]) { groups[cat] = []; order.push(cat); }
       groups[cat].push(r);
     });
-    var groupList = order.map(function (cat) {
-      return groups[cat].slice().sort(function (a, b) { return (b.updated_at || 0) - (a.updated_at || 0); });
-    });
-    groupList.sort(function (g1, g2) {
-      return ((g2[0] && g2[0].updated_at) || 0) - ((g1[0] && g1[0].updated_at) || 0);
-    });
+    var groupList = orderCategories(order).map(function (cat) { return groups[cat]; });
     var out = [];
     var maxLen = 0;
     groupList.forEach(function (g) { if (g.length > maxLen) maxLen = g.length; });
@@ -237,9 +232,9 @@
       }
     } else {
       // "All" view (customer AND owner — the owner sees exactly what
-      // customers see): available rows interleaved across categories,
-      // then sold-out rows interleaved the same way, sold-out last.
-      // Category tabs keep the arranged sort_order.
+      // customers see): available rows interleaved across categories in
+      // the arranged (sort_order) order, then sold-out rows interleaved
+      // the same way, sold-out last. Category tabs use the same order.
       rows = interleaveByCategory(rows.filter(function (r) { return !r.sold_out; }))
         .concat(interleaveByCategory(rows.filter(function (r) { return r.sold_out; })));
     }
@@ -759,22 +754,28 @@
       var nidx = idx + dir;
       if (idx < 0 || nidx < 0 || nidx >= ids.length) return;
       if (state.isOwner && state.activeCategory === 'All') {
-        // Owner "All" view is ordered by updated_at (the customer mixed
-        // order): swap the two rows' updated_at values with the displayed
-        // neighbour. sort_order — and the category-tab order — stay untouched.
-        fetch('/api/admin/catalog/swap-updated', {
+        // The "All" view interleaves categories, so the displayed
+        // neighbour is usually another category's row. A move swaps
+        // sort_order with the nearest SAME-category row in that
+        // direction (within the same sold-out partition) — the Stock
+        // Manager order is the order everywhere.
+        var thisRow = state.catalog.find(function (x) { return x.id === id; });
+        if (!thisRow) return;
+        var thisCat = rowCategory(thisRow);
+        var otherId = null;
+        var j = idx + dir;
+        while (j >= 0 && j < ids.length) {
+          var cand = state.catalog.find(function (x) { return x.id === ids[j]; });
+          if (cand && rowCategory(cand) === thisCat && !!cand.sold_out === !!thisRow.sold_out) { otherId = ids[j]; break; }
+          j += dir;
+        }
+        if (otherId === null) return;
+        fetch('/api/admin/catalog/swap-order', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Admin-Token': state.adminToken },
-          body: JSON.stringify({ id_a: id, id_b: ids[nidx] }),
-        }).then(function (r) { return r.json(); })
-        .then(function (d) {
-          if (d && d.rows) {
-            d.rows.forEach(function (u) {
-              var row = state.catalog.find(function (x) { return x.id === u.id; });
-              if (row) row.updated_at = u.updated_at;
-            });
-          }
-          renderCatalog();
+          body: JSON.stringify({ id_a: id, id_b: otherId }),
+        }).then(function (res) {
+          if (res.ok) loadCatalog();
         }).catch(function () { /* leave the list as-is on failure */ });
         return;
       }
