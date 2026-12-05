@@ -281,16 +281,14 @@
         '<div class="products">';
 
       // Fabric card (owner or sold out: div, no WhatsApp order link)
-      var fabricCardOpen = (isOwner || soldOut)
-        ? '<div class="product product-fabric" data-fabric="' + esc(row.fabric_name) + '">'
-        : '<a class="product product-fabric order-link" href="' + esc(waOrderUrl(row.fabric_name, 'Fabric enquiry')) + '"' +
-          ' data-fabric="' + esc(row.fabric_name) + '" data-model="Fabric enquiry" target="_blank" rel="noreferrer">';
-      var fabricCardClose = (isOwner || soldOut) ? '</div>' : '</a>';
+      var fabricCardOpen = '<div class="product product-fabric" data-fabric="' + esc(row.fabric_name) + '"' +
+        (isOwner || soldOut ? '' : ' data-model="Fabric enquiry"') + '>';
+      var fabricCardClose = '</div>';
       var fabricCta = isOwner
         ? '<span class="manage-label">Manage in Edit</span>'
         : soldOut
           ? '<span class="soldout-cta">Sold out</span>'
-          : '<span>' + esc(c.fabric_order_button || 'Ask about this fabric') + ' <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M14 7l5 5-5 5"/></svg></span>';
+          : '<a class="order-button" href="' + esc(waOrderUrl(row.fabric_name, 'Fabric enquiry')) + '" target="_blank" rel="noreferrer">' + esc(c.fabric_order_button || 'Ask about this fabric') + ' <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M14 7l5 5-5 5"/></svg></a>';
       html += fabricCardOpen +
         '<div class="product-photo"><img src="' + esc(imgW(row.fabric_image_url, 700)) + '" alt="' + esc(row.fabric_name) + ' fabric" loading="lazy" />' +
         (soldOut ? '' : '<span class="fabric-label" data-content="fabric_badge">' + esc(c.fabric_badge || 'FABRIC IN STOCK') + '</span>') +
@@ -310,7 +308,7 @@
           : soldOut
             ? '<span class="soldout-cta">Sold out</span>'
             : '<span class="cta-row">' + (price ? '<span class="price">₹' + esc(price) + '</span>' : '') +
-              '<span>' + esc(c.order_button || 'Order on WhatsApp') + ' <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M14 7l5 5-5 5"/></svg></span></span>';
+              '<a class="order-button" href="' + esc(waOrderUrl(row.fabric_name, mname)) + '" target="_blank" rel="noreferrer">' + esc(c.order_button || 'Order on WhatsApp') + ' <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M14 7l5 5-5 5"/></svg></a></span>';
         if (isOwner || soldOut) {
           html += '<div class="product" data-fabric="' + esc(row.fabric_name) + '" data-model="' + esc(mname) + '">' +
             '<div class="product-photo">' +
@@ -318,12 +316,11 @@
             '<span class="product-number">' + num + '</span>' + stampHTML + '</div>' +
             '<div class="product-copy">' + mnameHtml + modelCta + '</div></div>';
         } else {
-          html += '<a class="product order-link" href="' + esc(waOrderUrl(row.fabric_name, mname)) + '"' +
-            ' data-fabric="' + esc(row.fabric_name) + '" data-model="' + esc(mname) + '" target="_blank" rel="noreferrer">' +
+          html += '<div class="product" data-fabric="' + esc(row.fabric_name) + '" data-model="' + esc(mname) + '">' +
             '<div class="product-photo">' +
             (mimg ? '<img src="' + esc(imgW(mimg, 700)) + '" alt="' + esc(malt) + '" loading="lazy" />' : '') +
             '<span class="product-number">' + num + '</span></div>' +
-            '<div class="product-copy">' + mnameHtml + modelCta + '</div></a>';
+            '<div class="product-copy">' + mnameHtml + modelCta + '</div></div>';
         }
       });
 
