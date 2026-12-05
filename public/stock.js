@@ -524,18 +524,35 @@
     });
     div.querySelector('.model-remove').addEventListener('click', function () { div.remove(); });
   }
-  // Full-screen photo viewer: tap a stock photo to confirm the fabric
+  // Full-screen photo viewer: tap a stock photo to confirm the fabric.
+  // Opening pushes a history step so the phone's Back button closes the
+  // viewer and returns to the list instead of leaving the page.
   var stockZoom = document.getElementById('stock-zoom');
   var stockZoomImg = document.getElementById('stock-zoom-img');
   var stockZoomCaption = document.getElementById('stock-zoom-caption');
+  var stockZoomOpen = false;
   function openStockZoom(src, name) {
     if (!stockZoom || !src) return;
     stockZoomImg.src = src;
     stockZoomCaption.textContent = name || '';
     stockZoom.style.display = 'flex';
+    if (!stockZoomOpen) {
+      stockZoomOpen = true;
+      try { history.pushState({ stockZoom: 1 }, ''); } catch (e) {}
+    }
   }
-  function closeStockZoom() { if (stockZoom) stockZoom.style.display = 'none'; }
-  if (stockZoom) stockZoom.addEventListener('click', closeStockZoom);
+  function closeStockZoom(fromBack) {
+    if (!stockZoom) return;
+    stockZoom.style.display = 'none';
+    if (stockZoomOpen) {
+      stockZoomOpen = false;
+      if (!fromBack) { try { history.back(); } catch (e) {} }
+    }
+  }
+  if (stockZoom) stockZoom.addEventListener('click', function () { closeStockZoom(false); });
+  window.addEventListener('popstate', function () {
+    if (stockZoomOpen) closeStockZoom(true);
+  });
 
   function loadStockList() {
     fetch('/api/content')
