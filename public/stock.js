@@ -648,7 +648,7 @@
           var photoCount = (r.model_image_urls || []).filter(function(u){return u;}).length + (r.fabric_image_url ? 1 : 0);
           var rowHtml = '<div class="stock-row' + (r.sold_out ? ' is-soldout' : '') + (r.on_hold ? ' is-onhold' : '') + '" data-row-id="' + r.id + '">' +
             '<div class="stock-row-main">' +
-            (r.fabric_image_url ? '<img class="stock-thumb" data-gid="' + r.id + '" data-gidx="0" src="' + esc(r.fabric_image_url) + '" alt="" loading="lazy" />' : '') +
+            (r.fabric_image_url ? '<img class="stock-thumb" data-gid="' + r.id + '" data-gidx="0" src="' + esc(r.fabric_image_url) + (r.fabric_image_url.indexOf('?') === -1 ? '?w=200' : '&w=200') + '" alt="" loading="lazy" />' : '') +
             '<span>' + esc(r.fabric_name) + (r.sold_out ? '<span class="stock-soldout-tag">SOLD OUT</span>' : '') + (r.on_hold ? '<span class="stock-hold-tag">🔒 ON HOLD</span>' : '') + ' <small>(' + photoCount + ' photos)</small></span>' +
             '<div class="stock-row-actions">' +
             '<label class="stock-soldout-toggle"><input type="checkbox" data-stock-soldout="' + r.id + '"' + (r.sold_out ? ' checked' : '') + ' /> Stock Out</label>' +
