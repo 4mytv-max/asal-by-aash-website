@@ -438,6 +438,10 @@
   }
 
   function enterEditMode(row) {
+    if (!editingId && !stockEditPushed) {
+      stockEditPushed = true;
+      try { history.pushState({ stockEdit: 1 }, ''); } catch (e) {}
+    }
     editingId = row.id;
     editingModels = (row.model_image_urls || []).map(function (u, i) {
       return { name: (row.model_names || [])[i] || '', image_url: u || '', price: (row.model_prices || [])[i] || '' };
@@ -468,7 +472,7 @@
       cancelBtn.textContent = '❌ Cancel Edit';
       cancelBtn.style.marginLeft = '8px';
       publishBtn.parentNode.insertBefore(cancelBtn, publishBtn.nextSibling);
-      cancelBtn.addEventListener('click', exitEditMode);
+      cancelBtn.addEventListener('click', function () { exitEditMode(false); });
     }
     cancelBtn.style.display = '';
     var addH2 = document.querySelector('#stock-main h2');
@@ -476,8 +480,12 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setStatus(publishStatus, 'Editing "' + row.fabric_name + '". Make changes and tap Update.', 'ok');
   }
-  function exitEditMode() {
+  function exitEditMode(fromBack) {
     editingId = null;
+    if (stockEditPushed) {
+      stockEditPushed = false;
+      if (!fromBack) { try { history.back(); } catch (e) {} }
+    }
     editingModels = [];
     nameInput.value = '';
     resetCategorySelection();
@@ -524,22 +532,51 @@
     });
     div.querySelector('.model-remove').addEventListener('click', function () { div.remove(); });
   }
-  // Full-screen photo viewer: tap a stock photo to confirm the fabric.
-  // Opening pushes a history step so the phone's Back button closes the
-  // viewer and returns to the list instead of leaving the page.
+  // Full-screen photo gallery: all of a fabric's photos, one at a time,
+  // with prev/next arrows and a counter (look-alike fabrics must be
+  // confirmable before changing the wrong one).
   var stockZoom = document.getElementById('stock-zoom');
   var stockZoomImg = document.getElementById('stock-zoom-img');
   var stockZoomCaption = document.getElementById('stock-zoom-caption');
+  var stockZoomPrev = document.getElementById('stock-zoom-prev');
+  var stockZoomNext = document.getElementById('stock-zoom-next');
   var stockZoomOpen = false;
-  function openStockZoom(src, name) {
-    if (!stockZoom || !src) return;
-    stockZoomImg.src = src;
-    stockZoomCaption.textContent = name || '';
+  var stockZoomList = [];
+  var stockZoomIdx = 0;
+  var stockGalleryData = {};
+  function showStockZoomPhoto() {
+    var item = stockZoomList[stockZoomIdx];
+    if (!item) return;
+    stockZoomCaption.textContent = item.name + ' · ' + (stockZoomIdx + 1) + ' / ' + stockZoomList.length + ' · Loading…';
+    stockZoomImg.src = item.src;
+    if (stockZoomPrev) stockZoomPrev.style.display = stockZoomList.length > 1 ? 'flex' : 'none';
+    if (stockZoomNext) stockZoomNext.style.display = stockZoomList.length > 1 ? 'flex' : 'none';
+  }
+  if (stockZoomImg) {
+    stockZoomImg.onload = function () {
+      var item = stockZoomList[stockZoomIdx];
+      if (item && stockZoomOpen) stockZoomCaption.textContent = item.name + ' · ' + (stockZoomIdx + 1) + ' / ' + stockZoomList.length;
+    };
+    stockZoomImg.onerror = function () {
+      var item = stockZoomList[stockZoomIdx];
+      if (item && stockZoomOpen) stockZoomCaption.textContent = item.name + ' — photo load ആയില്ല';
+    };
+  }
+  function openStockZoom(list, idx) {
+    if (!stockZoom || !list || !list.length) return;
+    stockZoomList = list;
+    stockZoomIdx = Math.min(Math.max(idx || 0, 0), list.length - 1);
     stockZoom.style.display = 'flex';
+    showStockZoomPhoto();
     if (!stockZoomOpen) {
       stockZoomOpen = true;
       try { history.pushState({ stockZoom: 1 }, ''); } catch (e) {}
     }
+  }
+  function stepStockZoom(delta) {
+    if (!stockZoomList.length) return;
+    stockZoomIdx = (stockZoomIdx + delta + stockZoomList.length) % stockZoomList.length;
+    showStockZoomPhoto();
   }
   function closeStockZoom(fromBack) {
     if (!stockZoom) return;
@@ -550,8 +587,20 @@
     }
   }
   if (stockZoom) stockZoom.addEventListener('click', function () { closeStockZoom(false); });
+  if (stockZoomPrev) stockZoomPrev.addEventListener('click', function (ev) { ev.stopPropagation(); stepStockZoom(-1); });
+  if (stockZoomNext) stockZoomNext.addEventListener('click', function (ev) { ev.stopPropagation(); stepStockZoom(1); });
+  // Back-button guard: Back must never exit Stock Manager entirely.
+  // It steps back INSIDE the page — close the gallery, cancel an edit,
+  // and at the base level simply stay (re-arm the guard).
+  var stockEditPushed = false;
+  function pushStockGuard() {
+    try { history.pushState({ stockGuard: 1 }, ''); } catch (e) {}
+  }
+  pushStockGuard();
   window.addEventListener('popstate', function () {
-    if (stockZoomOpen) closeStockZoom(true);
+    if (stockZoomOpen) { closeStockZoom(true); return; }
+    if (editingId) { exitEditMode(true); pushStockGuard(); return; }
+    pushStockGuard();
   });
 
   function loadStockList() {
@@ -590,15 +639,16 @@
         var groupCats = groups.map(function (g) { return g.cat; });
         var html = '';
         function buildRow(r, gi, rowTotal, soldSection) {
-          var photos = '';
-          if (r.fabric_image_url) photos += '<img src="' + esc(r.fabric_image_url) + '" alt="Fabric" loading="lazy" title="Fabric" data-zoom-name="' + esc(r.fabric_name) + ' \u2014 Fabric" />';
+          var gallery = [];
+          if (r.fabric_image_url) gallery.push({ src: r.fabric_image_url, name: r.fabric_name + ' — Fabric' });
           (r.model_image_urls || []).forEach(function (u, i) {
-            if (u) photos += '<img src="' + esc(u) + '" alt="Model ' + (i+1) + '" loading="lazy" title="' + esc((r.model_names||[])[i]||('Model '+(i+1))) + '" data-zoom-name="' + esc(r.fabric_name) + ' \u2014 ' + esc((r.model_names||[])[i]||('Model '+(i+1))) + '" />';
+            if (u) gallery.push({ src: u, name: r.fabric_name + ' — ' + ((r.model_names || [])[i] || ('Model ' + (i + 1))) });
           });
+          stockGalleryData[r.id] = gallery;
           var photoCount = (r.model_image_urls || []).filter(function(u){return u;}).length + (r.fabric_image_url ? 1 : 0);
           var rowHtml = '<div class="stock-row' + (r.sold_out ? ' is-soldout' : '') + (r.on_hold ? ' is-onhold' : '') + '" data-row-id="' + r.id + '">' +
             '<div class="stock-row-main">' +
-            (r.fabric_image_url ? '<img class="stock-thumb" data-zoom-name="' + esc(r.fabric_name) + '" src="' + esc(r.fabric_image_url) + '" alt="" loading="lazy" />' : '') +
+            (r.fabric_image_url ? '<img class="stock-thumb" data-gid="' + r.id + '" data-gidx="0" src="' + esc(r.fabric_image_url) + '" alt="" loading="lazy" />' : '') +
             '<span>' + esc(r.fabric_name) + (r.sold_out ? '<span class="stock-soldout-tag">SOLD OUT</span>' : '') + (r.on_hold ? '<span class="stock-hold-tag">🔒 ON HOLD</span>' : '') + ' <small>(' + photoCount + ' photos)</small></span>' +
             '<div class="stock-row-actions">' +
             '<label class="stock-soldout-toggle"><input type="checkbox" data-stock-soldout="' + r.id + '"' + (r.sold_out ? ' checked' : '') + ' /> Stock Out</label>' +
@@ -609,7 +659,6 @@
             (soldSection ? '' : '<button type="button" class="stock-move-btn" data-stock-move="' + r.id + '" data-dir="down" title="Move down"' + (gi === rowTotal - 1 ? ' disabled' : '') + '>⬇️</button>') +
             '<button type="button" class="stock-delete-btn" data-stock-delete="' + r.id + '">🗑️ Delete</button>' +
             '</div></div>' +
-            '<div class="stock-photos" id="stock-photos-' + r.id + '" style="display:none">' + photos + '</div>' +
             '</div>';
           return rowHtml;
         }
@@ -631,22 +680,18 @@
           soldRows.forEach(function (r, gi) { html += buildRow(r, gi, soldRows.length, true); });
         }
         stockList.innerHTML = html;
-        // Bind photo toggle
+        // Photos button: open this fabric's photos in the big gallery
         stockList.querySelectorAll('[data-stock-view]').forEach(function (btn) {
           btn.addEventListener('click', function () {
-            var id = btn.getAttribute('data-stock-view');
-            var el = document.getElementById('stock-photos-' + id);
-            if (el) {
-              var show = el.style.display === 'none';
-              el.style.display = show ? 'flex' : 'none';
-              btn.textContent = show ? '🙈 Hide' : '👁️ Photos';
-            }
+            openStockZoom(stockGalleryData[btn.getAttribute('data-stock-view')], 0);
           });
         });
-        // Tap a photo to view it large (confirm look-alike fabrics)
-        stockList.querySelectorAll('.stock-thumb, .stock-photos img').forEach(function (img) {
+        // Tap the fabric thumbnail to open the big gallery
+        stockList.querySelectorAll('.stock-thumb').forEach(function (img) {
           img.style.cursor = 'zoom-in';
-          img.addEventListener('click', function () { openStockZoom(img.getAttribute('src'), img.getAttribute('data-zoom-name') || ''); });
+          img.addEventListener('click', function () {
+            openStockZoom(stockGalleryData[img.getAttribute('data-gid')], Number(img.getAttribute('data-gidx') || 0));
+          });
         });
         // Bind edit/delete
         stockList.querySelectorAll('[data-stock-delete]').forEach(function (btn) {
@@ -664,13 +709,9 @@
         stockList.querySelectorAll('[data-stock-edit]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             var id = btn.getAttribute('data-stock-edit');
-            adminFetch('/api/catalog').then(function (res) {
-              if (res.ok) {
-                var row = (res.d.rows || []).find(function (r) { return String(r.id) === String(id); });
-                if (row) enterEditMode(row);
-                else setStatus(publishStatus, 'Could not load fabric.', 'err');
-              }
-            });
+            var row = rows.find(function (r) { return String(r.id) === String(id); });
+            if (row) enterEditMode(row);
+            else setStatus(publishStatus, 'Could not load fabric.', 'err');
           });
         });
         // Reorder buttons: swap sort_order with the adjacent DISPLAYED row
