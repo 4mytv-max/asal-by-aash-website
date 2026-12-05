@@ -98,6 +98,7 @@
     else if (prev && cats.indexOf(prev) !== -1) categorySelect.value = prev;
     else categorySelect.value = cats[0];
     syncCategoryNewVisibility();
+    refreshModelNameDefaults();
   }
 
   // Prefill the select for Edit mode, adding the row's category as an
@@ -133,9 +134,38 @@
     return categorySelect.value || 'Co-ord Sets';
   }
 
+  // Model-name default: the fabric's category comes first in every new
+  // model name ("Cord Set - " etc.) so only the neck/style part needs
+  // typing. Known categories use their display label; any other —
+  // including a brand-new category — uses the category name itself.
+  var MODEL_NAME_LABELS = { 'Co-ord Sets': 'Cord Set', 'KURTHI': 'Kurthi', 'Frock Nighty': 'Frock Nighty' };
+  function modelNameDefault() {
+    var cat = chosenCategory();
+    var label = MODEL_NAME_LABELS[cat] || cat;
+    return label ? label + ' - ' : '';
+  }
+  // Refresh model-name fields that still hold an untouched auto default
+  // (or are empty) to the current category's default. Names the user
+  // typed, and names loaded from an existing fabric, never change.
+  function refreshModelNameDefaults() {
+    var def = modelNameDefault();
+    Array.prototype.forEach.call(document.querySelectorAll('.model-name'), function (inp) {
+      if (inp.value === '' || inp.value === inp.dataset.autoValue) {
+        inp.value = def;
+        inp.dataset.autoValue = def;
+      }
+    });
+  }
+
   if (categorySelect) {
-    categorySelect.addEventListener('change', syncCategoryNewVisibility);
+    categorySelect.addEventListener('change', function () {
+      syncCategoryNewVisibility();
+      refreshModelNameDefaults();
+    });
     populateCategoryOptions([]);
+  }
+  if (categoryNewInput) {
+    categoryNewInput.addEventListener('input', refreshModelNameDefaults);
   }
 
   function adminFetch(path, opts) {
@@ -510,6 +540,8 @@
     div.className = 'model-slot';
     div.dataset.existing = imgUrl ? '1' : '';
     var idx = modelCount++;
+    var autoName = '';
+    if (!name) { autoName = modelNameDefault(); name = autoName; }
     div.innerHTML =
       '<div class="stock-preview"' + (imgUrl ? ' style="display:block"' : ' style="display:none"') + '>' +
       '<img src="' + (imgUrl || '') + '" alt="Model preview" /></div>' +
@@ -520,6 +552,7 @@
       '<button type="button" class="model-remove" title="Remove">×</button>';
     if (imgUrl) div.dataset.existingUrl = imgUrl;
     container.appendChild(div);
+    div.querySelector('.model-name').dataset.autoValue = autoName;
     var fileInput = div.querySelector('.model-photo');
     div.querySelector('.model-pick').addEventListener('click', function () { fileInput.click(); });
     fileInput.addEventListener('change', function () {
