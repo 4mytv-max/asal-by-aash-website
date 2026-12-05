@@ -381,12 +381,42 @@
       var r = lightboxStage.getBoundingClientRect();
       return { x: clientX - r.left, y: clientY - r.top };
     }
-    function openLightbox(src, name) {
+    // Gallery state: the lightbox shows ALL of a fabric's photos (fabric
+    // photo first, then its models) with swipe / arrow navigation.
+    var lbPhotos = [];
+    var lbIndex = 0;
+    var lbHint = lightbox.querySelector('.lightbox-title span');
+    var lbPrev = lightbox.querySelector('.lightbox-prev');
+    var lbNext = lightbox.querySelector('.lightbox-next');
+    function lbOriginal(src) {
       // Always load the full original in the lightbox (cards carry ?w=700).
-      lightboxImage.src = String(src || '').replace(/([?&])w=\d+&?/, '$1').replace(/[?&]$/, '');
-      lightboxImage.alt = name || '';
-      lightboxName.textContent = name || 'Photo preview';
+      return String(src || '').replace(/([?&])w=\d+&?/, '$1').replace(/[?&]$/, '');
+    }
+    function showLbPhoto(idx) {
+      if (!lbPhotos.length) return;
+      lbIndex = ((idx % lbPhotos.length) + lbPhotos.length) % lbPhotos.length;
+      var p = lbPhotos[lbIndex];
+      lightboxImage.src = lbOriginal(p.src);
+      lightboxImage.alt = p.name || '';
+      lightboxName.textContent = p.name || 'Photo preview';
+      var multi = lbPhotos.length > 1;
+      if (lbPrev) lbPrev.style.display = multi ? 'flex' : 'none';
+      if (lbNext) lbNext.style.display = multi ? 'flex' : 'none';
+      if (lbHint) lbHint.textContent = multi
+        ? (lbIndex + 1) + ' / ' + lbPhotos.length + ' · Swipe or use the arrows for more photos'
+        : 'Tap the photo to inspect details';
       applyZoom(1, 0, 0);
+      // Preload the neighbours so swiping feels instant.
+      if (multi) {
+        [1, -1].forEach(function (d) {
+          var n = lbPhotos[(lbIndex + d + lbPhotos.length) % lbPhotos.length];
+          if (n && n !== p) { var pre = new Image(); pre.src = lbOriginal(n.src); }
+        });
+      }
+    }
+    function openLightboxGallery(photos, index) {
+      lbPhotos = photos || [];
+      showLbPhoto(index || 0);
       lightbox.setAttribute('aria-hidden', 'false');
       lightbox.classList.add('open');
       document.body.style.overflow = 'hidden';
@@ -395,12 +425,17 @@
         lbPushed = true;
       } catch (e) { lbPushed = false; }
     }
+    function openLightbox(src, name) {
+      openLightboxGallery([{ src: src, name: name }], 0);
+    }
     function closeLightbox() {
       if (!lightbox.classList.contains('open')) return;
       lightbox.setAttribute('aria-hidden', 'true');
       lightbox.classList.remove('open');
       document.body.style.overflow = '';
       lightboxImage.src = '';
+      lbPhotos = [];
+      lbIndex = 0;
       // If user closed via UI (not back button), pop the state we pushed
       if (lbPushed && !lbClosing) {
         lbPushed = false;
@@ -424,19 +459,26 @@
     if (!lightboxStaticBound) {
       lightboxStaticBound = true;
     closeButton.addEventListener('click', closeLightbox);
+    if (lbPrev) lbPrev.addEventListener('click', function () { showLbPhoto(lbIndex - 1); });
+    if (lbNext) lbNext.addEventListener('click', function () { showLbPhoto(lbIndex + 1); });
     lightbox.addEventListener('click', function (e) {
       if (e.target === lightbox) closeLightbox();
     });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && lightbox.classList.contains('open')) closeLightbox();
+      if (!lightbox.classList.contains('open')) return;
+      if (e.key === 'Escape') closeLightbox();
+      else if (e.key === 'ArrowRight' && lbPhotos.length > 1) showLbPhoto(lbIndex + 1);
+      else if (e.key === 'ArrowLeft' && lbPhotos.length > 1) showLbPhoto(lbIndex - 1);
     });
 
     // Pinch + pan (touch events for reliable mobile pinch), anchored at fingers
     var touchStartDist = 0, touchStartScale = 1;
     var touchDrag = null;
     var tapX = 0, tapY = 0, tapT = 0, lastTapT = 0;
+    var pinched = false;
     lightboxStage.addEventListener('touchstart', function (e) {
       if (e.touches.length === 2) {
+        pinched = true;
         e.preventDefault();
         var dx = e.touches[0].clientX - e.touches[1].clientX;
         var dy = e.touches[0].clientY - e.touches[1].clientY;
@@ -445,6 +487,7 @@
         touchDrag = null;
         lastTapT = 0;
       } else if (e.touches.length === 1) {
+        pinched = false;
         tapX = e.touches[0].clientX; tapY = e.touches[0].clientY; tapT = Date.now();
         if (zoomState.scale > 1.01) {
           touchDrag = { x: e.touches[0].clientX - zoomState.x, y: e.touches[0].clientY - zoomState.y };
@@ -473,6 +516,15 @@
       if (e.touches.length < 2) touchStartDist = 0;
       if (e.touches.length === 0) {
         touchDrag = null;
+        // Horizontal swipe (not zoomed, not right after a pinch) changes photo
+        if (e.changedTouches.length === 1 && !pinched && lbPhotos.length > 1 && zoomState.scale <= 1.01) {
+          var st = e.changedTouches[0];
+          var sdx = st.clientX - tapX, sdy = st.clientY - tapY;
+          if (Math.abs(sdx) > 50 && Math.abs(sdx) > 1.5 * Math.abs(sdy)) {
+            showLbPhoto(lbIndex + (sdx < 0 ? 1 : -1));
+            lastTapT = 0;
+          }
+        }
         // Double-tap to toggle zoom
         if (e.changedTouches.length === 1) {
           var t = e.changedTouches[0];
@@ -540,7 +592,21 @@
         e.stopPropagation();
         var card = img.closest('.product');
         var name = card ? card.querySelector('strong').textContent : '';
-        openLightbox(img.src, name);
+        // Open the lightbox as a gallery of this fabric's photos (fabric
+        // photo first, then its models), starting at the tapped photo.
+        var photos = [];
+        var start = 0;
+        var coll = img.closest('.collection');
+        if (coll) {
+          coll.querySelectorAll('.product-photo img:not(.soldout-stamp)').forEach(function (im) {
+            var c = im.closest('.product');
+            var nm = c && c.querySelector('strong') ? c.querySelector('strong').textContent : '';
+            if (im === img) start = photos.length;
+            photos.push({ src: im.src, name: nm });
+          });
+        }
+        if (!photos.length) photos = [{ src: img.src, name: name }];
+        openLightboxGallery(photos, start);
       });
     });
   }
