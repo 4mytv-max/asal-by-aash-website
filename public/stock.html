@@ -71,6 +71,15 @@
     .stock-zoom-overlay img { max-width: 96vw; max-height: 82vh; object-fit: contain; border-radius: 8px; }
     .stock-zoom-caption { color: #fff; font-size: 17px; font-weight: 700; margin-top: 14px; text-align: center; }
     .stock-zoom-close { position: absolute; top: 14px; right: 14px; width: 42px; height: 42px; border-radius: 50%; border: none; background: rgba(255,255,255,.16); color: #fff; font-size: 20px; cursor: pointer; }
+    .stock-zoom-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%; border: none; background: rgba(255,255,255,.16); color: #fff; font-size: 30px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 2; padding: 0 0 4px; }
+    .stock-zoom-nav.prev { left: 10px; }
+    .stock-zoom-nav.next { right: 10px; }
+    @media (min-width: 1000px) {
+      .stock-wrap { max-width: 1120px; }
+      .stock-models { grid-template-columns: repeat(3, 1fr); }
+      .stock-thumb { width: 76px; height: 76px; }
+      .stock-row-main span { font-size: 17px; }
+    }
     .stock-hold-tag { color: #b26a00; font-size: 11px; font-weight: 800; letter-spacing: .05em; border: 1.5px solid #b26a00; border-radius: 4px; padding: 1px 5px; margin-left: 6px; vertical-align: middle; white-space: nowrap; }
     .stock-field select { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid #e8cfd8; border-radius: 10px; font-size: 16px; font-family: Manrope, sans-serif; background: #fff; }
     .cat-tag { display: inline-block; background: #742654; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-left: 8px; vertical-align: middle; }
@@ -151,7 +160,7 @@
     </div>
 
   </div>
-  <div id="stock-zoom" class="stock-zoom-overlay"><button type="button" class="stock-zoom-close" aria-label="Close">✕</button><img id="stock-zoom-img" alt="" /><div id="stock-zoom-caption" class="stock-zoom-caption"></div></div>
-<script src="/stock.js?v=20261205d"></script>
+  <div id="stock-zoom" class="stock-zoom-overlay"><button type="button" class="stock-zoom-close" aria-label="Close">✕</button><button type="button" class="stock-zoom-nav prev" id="stock-zoom-prev" aria-label="Previous photo">‹</button><img id="stock-zoom-img" alt="" /><button type="button" class="stock-zoom-nav next" id="stock-zoom-next" aria-label="Next photo">›</button><div id="stock-zoom-caption" class="stock-zoom-caption"></div></div>
+<script src="/stock.js?v=20261205e"></script>
 </body>
 </html>
