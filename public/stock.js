@@ -673,41 +673,38 @@
             });
           });
         });
-        // Reorder buttons: swap sort_order with the adjacent row in the SAME
-        // category group only — a move never crosses into another category.
+        // Reorder buttons: swap sort_order with the adjacent DISPLAYED row
+        // in the same category group (available rows, from this list's own
+        // admin data — the public catalog hides held rows, so neighbours
+        // must never be computed from it).
         stockList.querySelectorAll('[data-stock-move]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             var id = btn.getAttribute('data-stock-move');
             var dir = btn.getAttribute('data-dir');
+            var row = rows.find(function (r) { return String(r.id) === String(id); });
+            if (!row) return;
+            var cat = rowCategory(row);
+            var inCat = rows.filter(function (r) { return rowCategory(r) === cat && !r.sold_out; });
+            var idx = inCat.findIndex(function (r) { return String(r.id) === String(id); });
+            var newIdx = dir === 'up' ? idx - 1 : idx + 1;
+            if (idx < 0 || newIdx < 0 || newIdx >= inCat.length) {
+              setStatus(publishStatus, dir === 'up' ? 'Already at the top of ' + cat + '!' : 'Already at the bottom of ' + cat + '!', 'ok');
+              return;
+            }
             btn.disabled = true;
             setStatus(publishStatus, 'Moving…', 'ok');
-            adminFetch('/api/catalog').then(function (res) {
-              if (!res.ok) { btn.disabled = false; return; }
-              var all = res.d.rows || [];
-              var row = all.find(function (r) { return String(r.id) === String(id); });
-              if (!row) { btn.disabled = false; return; }
-              var cat = rowCategory(row);
-              var inCat = all.filter(function (r) { return rowCategory(r) === cat; });
-              var idx = inCat.findIndex(function (r) { return String(r.id) === String(id); });
-              var newIdx = dir === 'up' ? idx - 1 : idx + 1;
-              if (idx < 0 || newIdx < 0 || newIdx >= inCat.length) {
-                setStatus(publishStatus, dir === 'up' ? 'Already at the top of ' + cat + '!' : 'Already at the bottom of ' + cat + '!', 'ok');
-                btn.disabled = false;
-                return;
+            adminFetch('/api/admin/catalog/swap-order', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id_a: row.id, id_b: inCat[newIdx].id }),
+            }).then(function (r2) {
+              btn.disabled = false;
+              if (r2.ok) {
+                setStatus(publishStatus, '✅ Moved ' + (dir === 'up' ? 'up' : 'down') + ' in ' + cat + '!', 'ok');
+                loadStockList();
+              } else {
+                setStatus(publishStatus, 'Move failed: ' + ((r2.d && r2.d.error) || 'unknown'), 'err');
               }
-              return adminFetch('/api/admin/catalog/swap-order', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id_a: row.id, id_b: inCat[newIdx].id }),
-              }).then(function (r2) {
-                btn.disabled = false;
-                if (r2.ok) {
-                  setStatus(publishStatus, '✅ Moved ' + (dir === 'up' ? 'up' : 'down') + ' in ' + cat + '!', 'ok');
-                  loadStockList();
-                } else {
-                  setStatus(publishStatus, 'Move failed: ' + ((r2.d && r2.d.error) || 'unknown'), 'err');
-                }
-              });
             }).catch(function () { btn.disabled = false; });
           });
         });
