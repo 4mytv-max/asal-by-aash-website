@@ -461,11 +461,11 @@
       padding: 0;
       background: none;
     }
-    .product-copy .cta-row > * { margin-top: 0; }
+    .product-copy .cta-row > a.price, .product-copy .cta-row > .order-button, .product-copy .cta-row > span { margin-top: 0; }
     .product-copy .cta-row .price { flex: 0 0 auto; white-space: nowrap; }
     .product-copy .cta-row > :last-child { flex: 1 1 auto; justify-content: center; white-space: nowrap; min-width: 0; }
     @media (max-width: 430px) {
-      .product-copy .cta-row > * { padding: 8px 6px; font-size: 9px; }
+      .product-copy .cta-row > a.price, .product-copy .cta-row > .order-button, .product-copy .cta-row > span { padding: 8px 6px; font-size: 9px; }
       .product-copy .cta-row .icon { display: none; }
     }
     /* Every card in a row is the same height and its button sits on the
